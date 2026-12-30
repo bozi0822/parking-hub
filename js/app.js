@@ -26,7 +26,10 @@
     pinnedId: '',
     coverLots: [],
     coverIndex: 0,
-    coverDrag: 0,
+    coverPos: 0,
+    coverRaf: null,
+    coverVelocity: 0,
+    coverDragVelocity: 0,
     coverDragged: false,
     loading: false,
     refreshQueued: false,
@@ -419,26 +422,30 @@
     return card;
   }
 
-  function layoutCoverflow(dragPx = 0) {
+  function coverDragStep() {
+    return Math.min(230, Math.max(180, window.innerWidth * 0.55));
+  }
+
+  function layoutCoverflow() {
     const cf = $('coverflow');
     if (cf && cf.scrollLeft) cf.scrollLeft = 0;
     const cards = Array.from(document.querySelectorAll('#coverStage .cover-card'));
     const narrow = window.innerWidth <= 370;
-    const spread = narrow ? 116 : 130;
-    const step = narrow ? 28 : 32;
+    const spread = narrow ? 146 : 158;
+    const pos = state.coverPos;
     cards.forEach((card) => {
       const index = Number(card.dataset.index);
-      const d = index - state.coverIndex;
+      const d = index - pos;
       const abs = Math.abs(d);
       const sign = d < 0 ? -1 : 1;
-      const x = (abs === 0 ? 0 : sign * (spread + (abs - 1) * step)) + dragPx;
-      const z = -abs * 90;
-      const rotateY = abs === 0 ? 0 : sign * (abs === 1 ? 42 : 50);
-      const scale = abs === 0 ? 1 : Math.max(0.68, 1 - abs * 0.09);
-      const opacity = abs > 2 ? 0 : (abs === 0 ? 1 : Math.max(0.28, 0.56 - (abs - 1) * 0.15));
+      const x = d * spread;
+      const z = -Math.min(abs, 2.5) * 72;
+      const rotateY = sign * Math.min(52, abs * 44);
+      const scale = Math.max(0.7, 1 - Math.min(abs, 2.5) * 0.11);
+      const opacity = abs > 2.2 ? 0 : Math.max(0.06, 1 - Math.max(0, abs - 0.04) * 0.82);
       card.style.transform = `translate(-50%, -50%) translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
       card.style.opacity = String(opacity);
-      card.style.zIndex = String(50 - abs * 10);
+      card.style.zIndex = String(Math.round(100 - abs * 10));
     });
   }
 
@@ -473,17 +480,62 @@
     if (next) next.disabled = state.coverIndex >= state.coverLots.length - 1;
   }
 
+  function animateCoverTo(target, initialVelocity = 0) {
+    if (state.coverRaf) {
+      cancelAnimationFrame(state.coverRaf);
+      state.coverRaf = null;
+    }
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      state.coverPos = target;
+      state.coverVelocity = 0;
+      layoutCoverflow();
+      return;
+    }
+    let pos = state.coverPos;
+    let vel = Math.max(-7, Math.min(7, Number(initialVelocity) || 0));
+    let last = performance.now();
+    // shortcut: fixed spring feel tuned for short carousel distances, tune stiffness/damping if card count grows much
+    const stiffness = 180;
+    const damping = 25;
+    const step = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const force = -stiffness * (pos - target) - damping * vel;
+      vel += force * dt;
+      pos += vel * dt;
+      if (Math.abs(pos - target) < 0.0012 && Math.abs(vel) < 0.012) {
+        state.coverPos = target;
+        state.coverVelocity = 0;
+        state.coverRaf = null;
+        layoutCoverflow();
+        return;
+      }
+      state.coverPos = pos;
+      state.coverVelocity = vel;
+      layoutCoverflow();
+      state.coverRaf = requestAnimationFrame(step);
+    };
+    state.coverRaf = requestAnimationFrame(step);
+  }
+
   function selectCover(index) {
     const lots = state.coverLots || [];
     if (!lots.length) return;
-    const next = Math.max(0, Math.min(lots.length - 1, index));
-    if (next === state.coverIndex) return;
-    state.coverIndex = next;
-    state.pinnedId = lots[next]._id;
-    savePinned(false);
-    haptic(8);
-    updateCoverflowUI();
-    layoutCoverflow(0);
+    const target = Math.max(0, Math.min(lots.length - 1, index));
+    if (state.coverRaf) {
+      cancelAnimationFrame(state.coverRaf);
+      state.coverRaf = null;
+    }
+    const changed = target !== state.coverIndex;
+    if (changed) {
+      state.coverIndex = target;
+      state.pinnedId = lots[target]._id;
+      savePinned(false);
+      haptic(8);
+      updateCoverflowUI();
+    }
+    animateCoverTo(target, 0);
   }
 
   function bindCoverflowEvents() {
@@ -496,22 +548,23 @@
       if ($('coverflow').scrollLeft) $('coverflow').scrollLeft = 0;
     });
 
-    const cleanup = () => {
-      stage.classList.remove('is-dragging');
-      state.coverDrag = 0;
-      drag = null;
-    };
-
     stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (state.coverRaf) {
+        cancelAnimationFrame(state.coverRaf);
+        state.coverRaf = null;
+      }
       drag = {
         startX: e.clientX,
         startY: e.clientY,
+        startPos: state.coverPos,
         lastX: e.clientX,
+        lastTime: performance.now(),
+        vel: 0,
         horizontal: false
       };
-      state.coverDrag = 0;
+      state.coverDragVelocity = 0;
       state.coverDragged = false;
     });
 
@@ -520,34 +573,60 @@
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
       if (!drag.horizontal) {
-        if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(dy)) return;
+        if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
         drag.horizontal = true;
         state.coverDragged = true;
         stage.classList.add('is-dragging');
       }
       e.preventDefault();
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - drag.lastTime) / 1000);
+      const stepPx = coverDragStep();
+      const instantVel = -(e.clientX - drag.lastX) / stepPx / dt;
+      drag.vel = drag.vel * 0.72 + instantVel * 0.28;
       drag.lastX = e.clientX;
-      state.coverDrag = dx * 0.92;
-      layoutCoverflow(state.coverDrag);
+      drag.lastTime = now;
+
+      const max = Math.max(0, state.coverLots.length - 1);
+      let pos = drag.startPos - dx / stepPx;
+      if (pos < 0) pos *= 0.28;
+      else if (pos > max) pos = max + (pos - max) * 0.28;
+      state.coverPos = pos;
+      state.coverDragVelocity = drag.vel;
+      layoutCoverflow();
     }, { passive: false });
 
     const onEnd = () => {
       if (!drag) return;
       const wasHorizontal = drag.horizontal;
-      const delta = state.coverDrag;
-      cleanup();
-      if (wasHorizontal && Math.abs(delta) > 42) {
-        selectCover(state.coverIndex + (delta < 0 ? 1 : -1));
-      } else {
-        layoutCoverflow(0);
+      const max = Math.max(0, state.coverLots.length - 1);
+      let vel = drag.vel;
+      if (performance.now() - drag.lastTime > 120) vel = 0;
+      vel = Math.max(-7, Math.min(7, vel));
+      drag = null;
+      stage.classList.remove('is-dragging');
+      state.coverDragVelocity = 0;
+      if (!wasHorizontal) return;
+
+      const clamped = Math.max(-0.25, Math.min(max + 0.25, state.coverPos));
+      const projected = clamped + vel * 0.16;
+      let target = Math.round(projected);
+      target = Math.max(0, Math.min(max, target));
+      const changed = target !== state.coverIndex;
+      if (changed) {
+        state.coverIndex = target;
+        state.pinnedId = state.coverLots[target]._id;
+        savePinned(false);
+        haptic(8);
+        updateCoverflowUI();
       }
-      if (wasHorizontal) {
-        state.coverDragged = true;
-        setTimeout(() => { state.coverDragged = false; }, 220);
-      }
+      animateCoverTo(target, vel);
+      state.coverDragged = true;
+      setTimeout(() => { state.coverDragged = false; }, 260);
     };
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('resize', () => layoutCoverflow());
 
     document.addEventListener('keydown', (e) => {
       if (!state.coverLots.length) return;
@@ -586,7 +665,13 @@
     state.coverLots = lots;
     let active = lots.findIndex((lot) => lot._id === state.pinnedId);
     if (active < 0) active = 0;
+    if (state.coverRaf) {
+      cancelAnimationFrame(state.coverRaf);
+      state.coverRaf = null;
+    }
     state.coverIndex = active;
+    state.coverPos = active;
+    state.coverVelocity = 0;
 
     stage.innerHTML = '';
     dots.innerHTML = '';
@@ -602,7 +687,7 @@
 
     coverEl.classList.remove('hidden');
     footEl.classList.remove('hidden');
-    layoutCoverflow(0);
+    layoutCoverflow();
     updateCoverflowUI();
   }
 
