@@ -238,35 +238,35 @@
   }
 
   function subTextFor(lot, fee, flags) {
-    if (flags.isUnpaid) return lot.address || '提前缴费 · 闸口直接通行';
-    if (flags.isFree) return '在场免费期内 · 点击直达';
-    if (flags.isNearby) return '附近停车场 · 点击直达';
-    if (!state.primaryPlate) return '设置车牌后自动显示停车费';
-    if (fee.status === 'no_order') return '暂无需缴费 · 点击直达';
-    if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') return '小程序短链 · 复制去微信打开';
-    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '微信小程序 · 扫码或复制名称';
+    if (flags.isUnpaid) return lot.address || '提前缴好 · 出场不排队';
+    if (flags.isFree) return '免费停车中 · 点击查看';
+    if (flags.isNearby) return '离你较近 · 点击直达';
+    if (!state.primaryPlate) return '设置车牌，自动查停车费';
+    if (fee.status === 'no_order') return '暂无待缴费用 · 点击直达';
+    if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') return '复制小程序链接，到微信打开';
+    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '微信扫码，或复制名称打开';
     if (lot.provider === 'phone580' || fee.status === 'auth_required') {
-      return isWeChat() ? '微信内点击直达缴费' : '点击看码 / 去微信打开';
+      return isWeChat() ? '微信内打开，直达官方缴费页' : '查看缴费码，或复制到微信打开';
     }
-    if (lot.provider === 'ydt' || fee.status === 'direct') return '一点停 · 点击直达查费';
-    if (fee.status === 'error') return fee.message || '查费超时 · 点击直达';
-    if (lot.provider === 'kapark') return '支持自动查费 · 点击直达';
-    if (!lot.qrContent && lot.fallbackImage) return '点击查看原图长按识码';
-    return '点击一键直达缴费';
+    if (lot.provider === 'ydt' || fee.status === 'direct') return '一点停 · 直达查费缴费';
+    if (fee.status === 'error') return fee.message || '暂时无法查费，仍可直达官方页';
+    if (lot.provider === 'kapark') return '自动查询停车费 · 点击直达';
+    if (!lot.qrContent && lot.fallbackImage) return '长按原图识别缴费码';
+    return '点击直达官方缴费页';
   }
 
   function payLabelFor(lot, fee, isUnpaid) {
     if (isUnpaid) return '立即缴费';
-    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '打开小程序码';
-    if (lot.provider === 'phone580' && !isWeChat()) return '查看码 / 去微信';
-    if (lot.provider === 'ydt' || fee.status === 'direct') return '去查费缴费';
+    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '查看小程序码';
+    if (lot.provider === 'phone580' && !isWeChat()) return '查看缴费码';
+    if (lot.provider === 'ydt' || fee.status === 'direct') return '查费 / 缴费';
     return '去缴费';
   }
 
   function makeLotThumb(lot, className) {
     const btn = createEl('button', className);
     btn.type = 'button';
-    btn.setAttribute('aria-label', `查看${lot.name}二维码`);
+    btn.setAttribute('aria-label', `查看${lot.name}缴费码`);
     if (lot.fallbackImage) {
       const img = document.createElement('img');
       img.src = lot.fallbackImage;
@@ -287,20 +287,20 @@
 
   function statusTextFor(lot, flags) {
     const fee = flags.fee;
-    if (!state.primaryPlate) return { label: '自动查费', value: '尚未设置车牌', plateCta: true };
-    if (fee.status === 'no_order') return { label: '当前状态', value: '暂无待缴费用' };
-    if (fee.status === 'error') return { label: '查询提示', value: fee.message || '查费超时' };
-    if (lot.provider === 'ydt' || fee.status === 'direct') return { label: '一点停', value: '直达官方查费页' };
+    if (!state.primaryPlate) return { label: '自动查费', value: '先设置车牌', plateCta: true };
+    if (fee.status === 'no_order') return { label: '停车费', value: '暂无待缴' };
+    if (fee.status === 'error') return { label: '查费提示', value: fee.message || '暂时无法查询' };
+    if (lot.provider === 'ydt' || fee.status === 'direct') return { label: '缴费平台', value: '一点停 · 直达查费' };
     if (lot.provider === 'phone580' || fee.status === 'auth_required') {
-      return { label: '缴费方式', value: isWeChat() ? '微信内直达缴费' : '查看二维码 / 去微信' };
+      return { label: '缴费方式', value: isWeChat() ? '微信内直达官方页' : '看缴费码 / 去微信' };
     }
     if (lot.provider === 'wx_minicode' || fee.status === 'minicode') {
-      return { label: '小程序码', value: '扫码或复制名称' };
+      return { label: '缴费方式', value: '微信扫小程序码' };
     }
     if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') {
-      return { label: '微信小程序', value: '复制短链去微信打开' };
+      return { label: '缴费方式', value: '复制链接到微信打开' };
     }
-    return { label: '当前状态', value: '可直接前往官方缴费' };
+    return { label: '缴费方式', value: '直达官方缴费页' };
   }
 
   function buildCoverStatus(lot, flags) {
@@ -317,8 +317,8 @@
       return box;
     }
     if (isFree) {
-      box.appendChild(createEl('div', 'cover-status-label', '当前状态'));
-      box.appendChild(createEl('div', 'cover-status-value', '在场免费期内'));
+      box.appendChild(createEl('div', 'cover-status-label', '停车费'));
+      box.appendChild(createEl('div', 'cover-status-value', '免费停车中'));
       if (fee.durationText) box.appendChild(createEl('div', 'cover-meta', fee.durationText));
       return box;
     }
@@ -348,7 +348,7 @@
     card.dataset.index = String(index);
     card.dataset.id = lot._id;
     card.tabIndex = isActive ? -1 : 0;
-    card.setAttribute('aria-label', isActive ? `${lot.name}，当前置顶` : `切换到${lot.name}`);
+    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场` : `切换到${lot.name}`);
     if (!isActive) card.setAttribute('role', 'button');
     card.addEventListener('click', (e) => {
       if (state.coverDragged) return;
@@ -375,7 +375,7 @@
     const body = createEl('div', 'cover-body');
     body.appendChild(makeLotThumb(lot, 'cover-thumb'));
     const info = createEl('div', 'cover-info');
-    const pinTag = createEl('div', 'cover-pin-tag', isActive ? '当前置顶' : '点击切换');
+    const pinTag = createEl('div', 'cover-pin-tag', isActive ? '当前停车场' : '点击切换');
     info.appendChild(pinTag);
     info.appendChild(createEl('div', 'cover-name', lot.name));
     info.appendChild(createEl('div', 'cover-sub', lot.address || subTextFor(lot, flags.fee, flags)));
@@ -396,7 +396,7 @@
     const qrBtn = createEl('button', 'cover-tool');
     qrBtn.type = 'button';
     qrBtn.innerHTML = COVER_QR_ICON;
-    qrBtn.setAttribute('aria-label', `${lot.name}二维码`);
+    qrBtn.setAttribute('aria-label', `查看${lot.name}缴费码`);
     qrBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       haptic(5);
@@ -449,7 +449,7 @@
       const active = index === state.coverIndex;
       card.classList.toggle('is-active', active);
       const tag = card.querySelector('.cover-pin-tag');
-      if (tag) tag.textContent = active ? '当前置顶' : '点击切换';
+      if (tag) tag.textContent = active ? '当前停车场' : '点击切换';
       card.querySelectorAll('button').forEach((btn) => { btn.tabIndex = active ? 0 : -1; });
       card.tabIndex = active ? -1 : 0;
       if (active) {
@@ -643,7 +643,7 @@
     const statusBar = $('statusBar');
     statusBar.classList.remove('hidden');
     statusBar.classList.add('loading');
-    $('statusLeft').textContent = '正在查询费用…';
+    $('statusLeft').textContent = '正在查询停车费…';
     $('statusRight').textContent = '';
 
     try {
@@ -671,13 +671,13 @@
         const hh = String(d.getHours()).padStart(2, '0');
         const mm = String(d.getMinutes()).padStart(2, '0');
         const unpaid = (res.summary && res.summary.unpaidCount) || 0;
-        $('statusLeft').textContent = unpaid > 0 ? `${unpaid} 个待缴费` : '当前无待缴费用';
-        $('statusRight').textContent = `${hh}:${mm} 已更新`;
+        $('statusLeft').textContent = unpaid > 0 ? `${unpaid} 个停车场待缴费` : '当前无待缴停车费';
+        $('statusRight').textContent = `更新于 ${hh}:${mm}`;
         renderLots();
         break;
       }
     } catch {
-      $('statusLeft').textContent = '查询异常，点击卡片仍可直达';
+      $('statusLeft').textContent = '暂时无法查费，仍可直达官方页面';
       $('statusRight').textContent = '';
       syncRenderedWithState();
       renderLots();
@@ -716,11 +716,11 @@
     if (hasImage) img.src = lot.fallbackImage;
     $('fallbackTitle').textContent = lot.name;
     $('fallbackTip').textContent = isMini
-      ? '微信内长按图片可直接识别进入小程序；其他浏览器请保存到相册，用微信扫一扫 → 相册识别，或复制名称去微信搜索。'
-      : '在微信内打开可直接进入缴费页；当前浏览器请复制链接粘贴到微信聊天打开，或扫码缴费。';
+      ? '在微信里长按图片即可进入小程序；其他浏览器可保存图片，用微信「扫一扫 → 相册」识别，或复制名称到微信搜索。'
+      : '复制链接到微信打开，或扫码进入官方缴费页。';
     $('fallbackCopyBtn').hidden = isMini ? false : !lot.qrContent;
-    $('fallbackCopyBtn').textContent = isMini ? '复制小程序名' : '复制缴费链接';
-    $('fallbackWxBtn').textContent = isMini ? '复制并打开微信' : '复制链接并打开微信';
+    $('fallbackCopyBtn').textContent = isMini ? '复制小程序名称' : '复制缴费链接';
+    $('fallbackWxBtn').textContent = isMini ? '复制名称并打开微信' : '复制链接并打开微信';
     const save = $('fallbackSaveBtn');
     save.hidden = !hasImage;
     if (hasImage) {
@@ -746,7 +746,7 @@
 
     if (shortInfo) {
       copyTextSync(shortInfo.shortLink);
-      showToast('已复制小程序短链，正在打开微信…', 2000);
+      showToast('已复制小程序链接，正在打开微信…', 2000);
       openWeChatScheme();
       return;
     }
@@ -759,7 +759,7 @@
     const targetUrl = core.buildPayTargetUrl(lot, state.primaryPlate);
     if (targetUrl) {
       if (state.primaryPlate) copyTextSync(state.primaryPlate);
-      showToast(state.primaryPlate ? '正在直达缴费页…' : '正在跳转缴费…', 1500);
+      showToast('正在打开官方缴费页…', 1500);
       setTimeout(() => {
         window.location.href = targetUrl;
       }, 80);
@@ -771,7 +771,7 @@
       return;
     }
 
-    showToast('未配置有效的缴费链接');
+    showToast('还没有缴费链接，请编辑补充');
   }
 
   // Plate Sheet & Keyboard
@@ -908,11 +908,12 @@
     $('batchSection').classList.remove('hidden');
     $('pendingWrap').classList.add('hidden');
     $('deleteLotBtn').classList.add('hidden');
-    $('formSectionLabel').textContent = '手动录入';
+    $('formSectionLabel').textContent = '手动添加停车场';
     $('inputName').value = '';
     $('inputUrl').value = '';
-    $('providerHint').textContent = '通用停车码 · 一键直达';
-    $('locText').textContent = '未记录位置';
+    $('providerHint').textContent = '通用缴费码 · 一键直达';
+    $('locText').textContent = '尚未记录位置';
+    $('saveSingleBtn').textContent = '保存停车场';
     $('addSheetMask').classList.remove('hidden');
   }
 
@@ -925,15 +926,14 @@
     $('addSheetTitle').textContent = '编辑停车场';
     $('batchSection').classList.add('hidden');
     $('deleteLotBtn').classList.remove('hidden');
-    $('formSectionLabel').textContent = '停车场信息';
+    $('formSectionLabel').textContent = '修改停车场信息';
     $('inputName').value = lot.name || '';
     $('inputUrl').value = lot.qrContent || '';
     $('providerHint').textContent = lot.provider === 'wx_minicode'
-      ? '微信小程序码 · 扫码或复制名称'
+      ? '微信小程序码 · 微信扫码或复制名称打开'
       : core.inferProviderFromUrl(lot.qrContent || '').providerLabel;
-    $('locText').textContent = lot.location
-      ? `已记录 (${lot.location.latitude.toFixed(4)}, ${lot.location.longitude.toFixed(4)})`
-      : '未记录位置';
+    $('locText').textContent = lot.location ? '已记录当前位置' : '尚未记录位置';
+    $('saveSingleBtn').textContent = '保存修改';
     $('addSheetMask').classList.remove('hidden');
   }
 
@@ -953,7 +953,7 @@
       const input = createEl('input', 'pending-input');
       input.type = 'text';
       input.value = item.name;
-      input.placeholder = '输入停车场简称';
+      input.placeholder = '输入停车场名称';
       input.addEventListener('input', (e) => { state.pendingBatch[idx].name = e.target.value; });
       const rm = createEl('button', 'plate-del', '移除');
       rm.type = 'button';
@@ -997,7 +997,7 @@
     const shared = core.decodeSharePayload(m[1]);
     if (shared.length === 0) return;
     state.pendingShareLots = shared;
-    $('shareBannerText').textContent = `收到家人分享的 ${shared.length} 个停车场`;
+    $('shareBannerText').textContent = `收到家人分享的 ${shared.length} 个停车码`;
     $('shareBanner').classList.remove('hidden');
   }
 
@@ -1014,7 +1014,7 @@
     $('kbDoneBtn').addEventListener('click', () => {
       const clean = core.normalizePlate(state.kbPlate);
       if (!core.isValidPlate(clean)) {
-        showToast('请输入 7 或 8 位有效车牌');
+        showToast('请输入完整车牌号（7 位蓝牌或 8 位新能源）');
         return;
       }
       if (!state.plates.includes(clean)) state.plates.unshift(clean);
@@ -1036,7 +1036,7 @@
     $('seedBtn').addEventListener('click', () => {
       saveDismissedSeeds(new Set());
       upsertLots(core.SEED_LOTS);
-      showToast('已导入预置停车场');
+      showToast('已添加 4 个常用停车场');
       refreshFees();
     });
 
@@ -1044,20 +1044,20 @@
       saveDismissedSeeds(new Set());
       upsertLots(core.SEED_LOTS);
       $('addSheetMask').classList.add('hidden');
-      showToast('已同步全部预置停车场');
+      showToast('常用停车场已更新');
       refreshFees();
     });
 
     $('shareBtn').addEventListener('click', () => {
       if (state.lots.length === 0) {
-        showToast('请先添加停车场再分享');
+        showToast('先添加停车场，再分享给家人');
         return;
       }
       const token = core.encodeSharePayload(state.lots);
       const base = window.location.href.split('#')[0];
       const shareUrl = `${base}#share=${token}`;
       copyTextSync(shareUrl);
-      showToast('已复制分享链接，发给家人即可一键导入');
+      showToast('已复制分享链接，发给家人就能一起用');
     });
 
     $('shareImportBtn').addEventListener('click', () => {
@@ -1065,7 +1065,7 @@
       state.pendingShareLots = [];
       $('shareBanner').classList.add('hidden');
       try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
-      showToast('已导入家人分享的停车场');
+      showToast('已添加家人分享的停车场');
       refreshFees();
     });
     $('shareDismissBtn').addEventListener('click', () => {
@@ -1076,7 +1076,7 @@
     $('albumInput').addEventListener('change', async (e) => {
       const files = e.target.files;
       if (!files || files.length === 0) return;
-      showToast(`正在识别 ${files.length} 张图片…`, 3000);
+      showToast(`正在识别 ${files.length} 张照片…`, 3000);
       const decodedList = await qrBatch.decodeFileList(files);
       for (let i = 0; i < decodedList.length; i += 1) {
         const res = decodedList[i];
@@ -1094,27 +1094,31 @@
           });
         } else if (res.fallbackImage) {
           state.pendingBatch.push({
-            name: `未识别停车码 ${state.pendingBatch.length + 1}`,
+            name: `待确认停车码 ${state.pendingBatch.length + 1}`,
             address: '',
             qrContent: '',
             provider: 'generic',
             meta: {},
             capabilities: { autoQuery: false, authRequired: false },
-            tagText: '保留原图长按识别',
+            tagText: '保留原图，长按识别',
             fallbackImage: res.fallbackImage
           });
         }
       }
       e.target.value = '';
       renderPendingBatch();
-      showToast(`识别完成 ${state.pendingBatch.length} 张`);
+      if (state.pendingBatch.length > 0) {
+        showToast(`已识别 ${state.pendingBatch.length} 张，请确认后添加`);
+      } else {
+        showToast('没有识别到缴费码，可手动添加');
+      }
     });
 
     $('savePendingBtn').addEventListener('click', () => {
       upsertLots(state.pendingBatch);
       state.pendingBatch = [];
       $('addSheetMask').classList.add('hidden');
-      showToast('已全部保存');
+      showToast('已添加全部停车场');
       refreshFees();
     });
 
@@ -1125,7 +1129,7 @@
       state.formProvider = parsed.provider || 'generic';
       state.formMeta = parsed.meta || {};
       state.formCapabilities = parsed.capabilities || { autoQuery: false, authRequired: false };
-      $('providerHint').textContent = parsed.providerLabel || '通用停车码 · 一键直达';
+      $('providerHint').textContent = parsed.providerLabel || '通用缴费码 · 一键直达';
       if (!$('inputName').value.trim() && parsed.name) {
         $('inputName').value = parsed.name;
       }
@@ -1133,16 +1137,16 @@
 
     $('recordLocBtn').addEventListener('click', () => {
       if (!navigator.geolocation) {
-        showToast('当前浏览器不支持定位');
+        showToast('当前浏览器无法获取位置');
         return;
       }
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           state.formLocation = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-          $('locText').textContent = `已记录 (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`;
+          $('locText').textContent = '已记录当前位置';
           showToast('已记录当前位置');
         },
-        () => showToast('未获取到定位权限'),
+        () => showToast('未获得定位权限，可稍后重试'),
         { timeout: 6000 }
       );
     });
@@ -1151,8 +1155,9 @@
       const name = $('inputName').value.trim();
       const rawUrl = $('inputUrl').value.trim();
       const qrContent = core.sanitizeLotTarget(rawUrl);
-      if (!name) { showToast('请填写停车场简称'); return; }
-      if (!state.editingLotId && !qrContent) { showToast('请填写有效的 http/https 链接或 #小程序:// 短链'); return; }
+      if (!name) { showToast('请填写停车场名称'); return; }
+      if (!state.editingLotId && !qrContent) { showToast('请填写有效的缴费链接，或 #小程序:// 小程序链接'); return; }
+      const wasEditing = Boolean(state.editingLotId);
 
       if (state.editingLotId) {
         const idx = state.lots.findIndex((x) => x._id === state.editingLotId);
@@ -1180,7 +1185,7 @@
       }
 
       $('addSheetMask').classList.add('hidden');
-      showToast('已保存');
+      showToast(wasEditing ? '修改已保存' : '停车场已添加');
       refreshFees();
     });
 
@@ -1203,7 +1208,7 @@
       }
       saveLots();
       $('addSheetMask').classList.add('hidden');
-      showToast('已删除');
+      showToast('停车场已删除');
       refreshFees();
     });
 
@@ -1220,7 +1225,7 @@
         $('installBar').classList.add('hidden');
         return;
       }
-      showToast('请打开浏览器菜单，选择“添加到主屏幕”或“安装应用”', 3600);
+      showToast('在浏览器菜单中选择“添加到主屏幕”即可', 3600);
     });
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
@@ -1233,7 +1238,7 @@
       const isMini = state.fallbackMode === 'wx_minicode' || lot.provider === 'wx_minicode';
       const text = isMini ? (lot.meta && lot.meta.appName) || lot.name : lot.qrContent || lot.name;
       copyTextSync(text);
-      showToast(isMini ? `已复制“${text}”` : '已复制缴费链接');
+      showToast(isMini ? `已复制「${text}」` : '已复制缴费链接');
     });
     $('fallbackWxBtn').addEventListener('click', () => {
       const lot = state.fallbackLot;
@@ -1241,7 +1246,7 @@
       const isMini = state.fallbackMode === 'wx_minicode' || lot.provider === 'wx_minicode';
       const text = isMini ? (lot.meta && lot.meta.appName) || lot.name : lot.qrContent || lot.name;
       copyTextSync(text);
-      showToast(isMini ? `已复制“${text}”，正在打开微信…` : '已复制缴费链接，正在打开微信…', 2200);
+      showToast(isMini ? `已复制「${text}」，正在打开微信…` : '已复制缴费链接，正在打开微信…', 2200);
       openWeChatScheme();
     });
 

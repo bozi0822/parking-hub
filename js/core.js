@@ -22,7 +22,7 @@
       name: '互助停车',
       qrContent: 'https://api.kapark.cn/qr?id=1',
       provider: 'kapark',
-      address: '缴后 15 分钟内离场',
+      address: '缴费后 15 分钟内离场',
       meta: {
         parkId: -1,
         resolvedUrl: 'https://h5.kapark.cn/parking/tmp?iParkID=-1&AppId=kpwechat01&id=1'
@@ -35,7 +35,7 @@
       name: '莲花公园停车场',
       qrContent: 'https://parking.phone580.com/platform-fzs/#/home?codeId=65d5c54ee4b0351587deb610',
       provider: 'phone580',
-      address: '永权建筑 · 莲花路2号莲花广场地下停车场',
+      address: '莲花路2号 · 莲花广场地下停车场',
       meta: {
         codeId: '65d5c54ee4b0351587deb610',
         parkingId: '65d5b495e4b0bd80fba8f13e',
@@ -542,7 +542,7 @@
     if (shortInfo) {
       return {
         provider: 'wx_shortlink',
-        providerLabel: '微信小程序短链 · 复制到微信打开',
+        providerLabel: '小程序链接 · 复制到微信打开',
         name: shortInfo.appName,
         address: '',
         qrContent: shortInfo.shortLink,
@@ -554,7 +554,7 @@
     if (!safe) {
       return {
         provider: 'generic',
-        providerLabel: '通用停车码',
+        providerLabel: '通用缴费码',
         name: '',
         address: '',
         meta: {},
@@ -589,7 +589,7 @@
       }
       return {
         provider: 'phone580',
-        providerLabel: '蜂助手停车 · 微信内直达',
+        providerLabel: '蜂助手停车 · 微信内打开',
         name: '蜂助手停车',
         address: '',
         meta: { codeId },
@@ -600,7 +600,7 @@
       const operatorMatch = u.pathname.match(/\/op(\d+)/);
       return {
         provider: 'ydt',
-        providerLabel: '一点停 · 直达查费页',
+        providerLabel: '一点停 · 直达查费缴费',
         name: '一点停停车场',
         address: '',
         meta: { operatorId: operatorMatch ? operatorMatch[1] : '881' },
@@ -609,7 +609,7 @@
     }
     return {
       provider: 'generic',
-      providerLabel: '通用停车码 · 一键直达',
+      providerLabel: '通用缴费码 · 一键直达',
       name: '',
       address: '',
       meta: {},
