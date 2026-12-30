@@ -275,7 +275,7 @@
         let sub = '点击一键直达缴费';
         if (fee.status === 'no_order') sub = '暂无需缴费 · 点击直达';
         else if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') sub = '小程序短链 · 点击复制去微信打开';
-        else if (lot.provider === 'wx_minicode' || fee.status === 'minicode') sub = '微信小程序 · 扫码或复制名称';
+        else if (lot.provider === 'wx_minicode' || fee.status === 'minicode') sub = '小程序 · 扫码或复制名称';
         else if (lot.provider === 'phone580' || fee.status === 'auth_required') sub = isWeChat() ? '微信内点击直达缴费' : '点击查看二维码 / 去微信打开';
         else if (lot.provider === 'ydt' || fee.status === 'direct') sub = '一点停 · 点击直达查费';
         else if (fee.status === 'error') sub = fee.message || '查费超时 · 点击直达';

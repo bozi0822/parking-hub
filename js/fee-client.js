@@ -188,7 +188,7 @@
     if (backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
       try {
         const res = await fetchWithTimeout(
-          '/api/query-fees',
+          './api/query-fees',
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -226,7 +226,7 @@
     if (backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
       try {
         const res = await fetchWithTimeout(
-          '/api/parse-qr',
+          './api/parse-qr',
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
