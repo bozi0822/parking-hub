@@ -1,4 +1,4 @@
-const CACHE = 'parking-hub-mobile-v11';
+const CACHE = 'parking-hub-mobile-v12';
 const ASSETS = [
   './',
   './index.html',

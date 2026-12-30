@@ -364,10 +364,6 @@
       }
     });
 
-    const disc = createEl('div', 'cover-disc');
-    disc.setAttribute('aria-hidden', 'true');
-    card.appendChild(disc);
-
     const sleeve = createEl('div', 'cover-sleeve');
     card.appendChild(sleeve);
 
@@ -439,7 +435,7 @@
       const z = -abs * 90;
       const rotateY = abs === 0 ? 0 : sign * (abs === 1 ? 42 : 50);
       const scale = abs === 0 ? 1 : Math.max(0.68, 1 - abs * 0.09);
-      const opacity = abs > 2 ? 0 : (abs === 0 ? 1 : Math.max(0.36, 0.78 - (abs - 1) * 0.22));
+      const opacity = abs > 2 ? 0 : (abs === 0 ? 1 : Math.max(0.28, 0.56 - (abs - 1) * 0.15));
       card.style.transform = `translate(-50%, -50%) translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
       card.style.opacity = String(opacity);
       card.style.zIndex = String(50 - abs * 10);
