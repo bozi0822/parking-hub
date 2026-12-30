@@ -24,6 +24,10 @@
     lots: [],
     renderedLots: [],
     pinnedId: '',
+    coverLots: [],
+    coverIndex: 0,
+    coverDrag: 0,
+    coverDragged: false,
     loading: false,
     refreshQueued: false,
     dataVersion: 0,
@@ -110,9 +114,9 @@
     if (trackChange) bumpDataVersion();
   }
 
-  function savePinned() {
+  function savePinned(trackChange = true) {
     localStorage.setItem(KEY_PINNED, state.pinnedId || '');
-    bumpDataVersion();
+    if (trackChange) bumpDataVersion();
   }
 
   function isWeChat() {
@@ -211,27 +215,17 @@
     return el;
   }
 
-  function togglePin(lot) {
-    const pinned = state.pinnedId === lot._id;
-    haptic(8);
-    state.pinnedId = pinned ? '' : lot._id;
-    savePinned();
-    showToast(pinned ? '已取消置顶' : `已置顶：${lot.name}`);
-    state.renderedLots = core.sortLots(state.renderedLots, null, state.pinnedId);
-    refreshFees();
-  }
-
-  function makePinButton(lot) {
-    const pinned = state.pinnedId === lot._id;
-    const btn = createEl('button', `pin-btn ${pinned ? 'pin-btn-active' : ''}`);
-    btn.type = 'button';
-    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4Z"/></svg><span>${pinned ? '已置顶' : '置顶'}</span>`;
-    btn.setAttribute('aria-label', pinned ? `取消置顶${lot.name}` : `置顶${lot.name}`);
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePin(lot);
+  function getCoverLots() {
+    const pricedById = new Map(state.renderedLots.map((item) => [item._id, item]));
+    return state.lots.map((lot) => {
+      const priced = pricedById.get(lot._id);
+      if (!priced) return lot;
+      return Object.assign({}, lot, {
+        fee: priced.fee,
+        priorityGroup: priced.priorityGroup,
+        distanceMeters: priced.distanceMeters
+      });
     });
-    return btn;
   }
 
   function getLotFlags(lot) {
@@ -264,7 +258,7 @@
   function payLabelFor(lot, fee, isUnpaid) {
     if (isUnpaid) return '立即缴费';
     if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '打开小程序码';
-    if (lot.provider === 'phone580' && !isWeChat()) return '查看二维码 / 去微信';
+    if (lot.provider === 'phone580' && !isWeChat()) return '查看码 / 去微信';
     if (lot.provider === 'ydt' || fee.status === 'direct') return '去查费缴费';
     return '去缴费';
   }
@@ -291,54 +285,48 @@
     return btn;
   }
 
-  function buildFocusFee(lot, flags) {
+  function statusTextFor(lot, flags) {
+    const fee = flags.fee;
+    if (!state.primaryPlate) return { label: '自动查费', value: '尚未设置车牌', plateCta: true };
+    if (fee.status === 'no_order') return { label: '当前状态', value: '暂无待缴费用' };
+    if (fee.status === 'error') return { label: '查询提示', value: fee.message || '查费超时' };
+    if (lot.provider === 'ydt' || fee.status === 'direct') return { label: '一点停', value: '直达官方查费页' };
+    if (lot.provider === 'phone580' || fee.status === 'auth_required') {
+      return { label: '缴费方式', value: isWeChat() ? '微信内直达缴费' : '查看二维码 / 去微信' };
+    }
+    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') {
+      return { label: '小程序码', value: '扫码或复制名称' };
+    }
+    if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') {
+      return { label: '微信小程序', value: '复制短链去微信打开' };
+    }
+    return { label: '当前状态', value: '可直接前往官方缴费' };
+  }
+
+  function buildCoverStatus(lot, flags) {
+    const box = createEl('div', 'cover-status');
     const { fee, feeYuan, isUnpaid, isFree } = flags;
-    const box = createEl('div', 'focus-fee');
     if (isUnpaid) {
       box.classList.add('is-unpaid');
-      box.appendChild(createEl('div', 'focus-fee-label', '待缴停车费'));
-      const amount = createEl('div', 'focus-amount');
-      amount.appendChild(createEl('span', 'focus-yen', '¥'));
-      amount.appendChild(createEl('span', 'focus-num', feeYuan.toFixed(2)));
+      box.appendChild(createEl('div', 'cover-status-label', '待缴停车费'));
+      const amount = createEl('div', 'cover-amount');
+      amount.appendChild(createEl('span', 'cover-yen', '¥'));
+      amount.appendChild(createEl('span', 'cover-num', feeYuan.toFixed(2)));
       box.appendChild(amount);
-      const metaText = [fee.durationText, fee.couponHint].filter(Boolean).join(' · ');
-      if (metaText) box.appendChild(createEl('div', 'focus-meta', metaText));
+      if (fee.durationText) box.appendChild(createEl('div', 'cover-meta', fee.durationText));
       return box;
     }
     if (isFree) {
-      box.appendChild(createEl('div', 'focus-fee-label', '当前状态'));
-      box.appendChild(createEl('div', 'focus-fee-value', '在场免费期内'));
-      if (fee.durationText) box.appendChild(createEl('div', 'focus-meta', fee.durationText));
+      box.appendChild(createEl('div', 'cover-status-label', '当前状态'));
+      box.appendChild(createEl('div', 'cover-status-value', '在场免费期内'));
+      if (fee.durationText) box.appendChild(createEl('div', 'cover-meta', fee.durationText));
       return box;
     }
-
-    let label = '当前状态';
-    let value = '可直接前往官方缴费';
-    if (!state.primaryPlate) {
-      label = '自动查费';
-      value = '尚未设置车牌';
-    } else if (fee.status === 'no_order') {
-      value = '暂无待缴费用';
-    } else if (fee.status === 'error') {
-      label = '查询提示';
-      value = fee.message || '查费超时';
-    } else if (lot.provider === 'ydt' || fee.status === 'direct') {
-      label = '一点停';
-      value = '直达官方查费页';
-    } else if (lot.provider === 'phone580' || fee.status === 'auth_required') {
-      label = '缴费方式';
-      value = isWeChat() ? '微信内直达缴费' : '查看二维码 / 去微信';
-    } else if (lot.provider === 'wx_minicode' || fee.status === 'minicode') {
-      label = '小程序码';
-      value = '扫码或复制名称';
-    } else if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') {
-      label = '微信小程序';
-      value = '复制短链去微信打开';
-    }
-    box.appendChild(createEl('div', 'focus-fee-label', label));
-    box.appendChild(createEl('div', 'focus-fee-value', value));
-    if (!state.primaryPlate) {
-      const plateBtn = createEl('button', 'focus-plate-cta', '去设置车牌');
+    const info = statusTextFor(lot, flags);
+    box.appendChild(createEl('div', 'cover-status-label', info.label));
+    box.appendChild(createEl('div', 'cover-status-value', info.value));
+    if (info.plateCta) {
+      const plateBtn = createEl('button', 'cover-plate-cta', '去设置车牌');
       plateBtn.type = 'button';
       plateBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -350,132 +338,276 @@
     return box;
   }
 
-  function renderFocusCard(lot) {
-    const el = $('focusCard');
+  const COVER_QR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>';
+  const COVER_EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14 6 4 4"/></svg>';
+
+  function buildCoverCard(lot, index, total) {
     const flags = getLotFlags(lot);
-    el.className = `focus-card ${flags.isUnpaid ? 'is-unpaid' : 'is-neutral'}`;
-    el.innerHTML = '';
+    const isActive = index === state.coverIndex;
+    const card = createEl('article', `cover-card theme-${index % 4}`);
+    card.dataset.index = String(index);
+    card.dataset.id = lot._id;
+    card.tabIndex = isActive ? -1 : 0;
+    card.setAttribute('aria-label', isActive ? `${lot.name}，当前置顶` : `切换到${lot.name}`);
+    if (!isActive) card.setAttribute('role', 'button');
+    card.addEventListener('click', (e) => {
+      if (state.coverDragged) return;
+      if (Number(card.dataset.index) === state.coverIndex) return;
+      e.stopPropagation();
+      selectCover(Number(card.dataset.index));
+    });
+    card.addEventListener('keydown', (e) => {
+      if (Number(card.dataset.index) === state.coverIndex) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectCover(Number(card.dataset.index));
+      }
+    });
 
-    const top = createEl('div', 'focus-top');
-    const pinLabel = createEl('div', 'focus-pin-label');
-    pinLabel.appendChild(createEl('span', 'focus-pin-dot'));
-    pinLabel.appendChild(document.createTextNode('当前置顶'));
-    top.appendChild(pinLabel);
+    const disc = createEl('div', 'cover-disc');
+    disc.setAttribute('aria-hidden', 'true');
+    card.appendChild(disc);
 
-    const tools = createEl('div', 'focus-tools');
-    const qrBtn = createEl('button', 'focus-tool', '二维码');
+    const sleeve = createEl('div', 'cover-sleeve');
+    card.appendChild(sleeve);
+
+    const head = createEl('div', 'cover-head');
+    head.appendChild(createEl('span', 'cover-brand', 'PARKING PASS'));
+    head.appendChild(createEl('span', 'cover-index', `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`));
+    sleeve.appendChild(head);
+
+    const body = createEl('div', 'cover-body');
+    body.appendChild(makeLotThumb(lot, 'cover-thumb'));
+    const info = createEl('div', 'cover-info');
+    const pinTag = createEl('div', 'cover-pin-tag', isActive ? '当前置顶' : '点击切换');
+    info.appendChild(pinTag);
+    info.appendChild(createEl('div', 'cover-name', lot.name));
+    info.appendChild(createEl('div', 'cover-sub', lot.address || subTextFor(lot, flags.fee, flags)));
+    info.appendChild(buildCoverStatus(lot, flags));
+    body.appendChild(info);
+    sleeve.appendChild(body);
+
+    const actions = createEl('div', 'cover-actions');
+    const payBtn = createEl('button', `cover-pay ${flags.isUnpaid ? 'is-hot' : ''}`,
+      payLabelFor(lot, flags.fee, flags.isUnpaid));
+    payBtn.type = 'button';
+    payBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic(8);
+      openLotPay(lot);
+    });
+    const tools = createEl('div', 'cover-tools');
+    const qrBtn = createEl('button', 'cover-tool');
     qrBtn.type = 'button';
+    qrBtn.innerHTML = COVER_QR_ICON;
+    qrBtn.setAttribute('aria-label', `${lot.name}二维码`);
     qrBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       haptic(5);
       openFallback(lot, lot.provider);
     });
-    const editBtn = createEl('button', 'focus-tool', '编辑');
+    const editBtn = createEl('button', 'cover-tool');
     editBtn.type = 'button';
+    editBtn.innerHTML = COVER_EDIT_ICON;
+    editBtn.setAttribute('aria-label', `编辑${lot.name}`);
     editBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openEditLot(lot);
     });
     tools.appendChild(qrBtn);
     tools.appendChild(editBtn);
-    top.appendChild(tools);
-    el.appendChild(top);
-
-    const main = createEl('div', 'focus-main');
-    main.appendChild(makeLotThumb(lot, 'focus-thumb'));
-    const info = createEl('div', 'focus-info');
-    info.appendChild(createEl('div', 'focus-name', lot.name));
-    info.appendChild(createEl('div', 'focus-sub', lot.address || subTextFor(lot, flags.fee, flags)));
-    info.appendChild(buildFocusFee(lot, flags));
-    main.appendChild(info);
-    el.appendChild(main);
-
-    const actions = createEl('div', 'focus-actions');
-    const payBtn = createEl('button', 'focus-pay', payLabelFor(lot, flags.fee, flags.isUnpaid));
-    payBtn.type = 'button';
-    payBtn.addEventListener('click', () => {
-      haptic(8);
-      openLotPay(lot);
-    });
-    const unpinBtn = createEl('button', 'focus-unpin', '取消置顶');
-    unpinBtn.type = 'button';
-    unpinBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePin(lot);
-    });
     actions.appendChild(payBtn);
-    actions.appendChild(unpinBtn);
-    el.appendChild(actions);
+    actions.appendChild(tools);
+    sleeve.appendChild(actions);
+
+    return card;
   }
 
-  function buildLotCard(lot, index) {
-    const flags = getLotFlags(lot);
-    const { fee, feeYuan, isUnpaid, isFree, isNearby } = flags;
-    const card = createEl('article', 'card');
-    if (isUnpaid) card.classList.add('card-unpaid');
-    else if (isFree || isNearby) card.classList.add('card-focus');
-    card.style.setProperty('--i', String(index));
-    card.tabIndex = 0;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `${lot.name}，点击缴费`);
-    attachRipple(card);
-    card.addEventListener('click', () => {
-      haptic(6);
-      openLotPay(lot);
+  function layoutCoverflow(dragPx = 0) {
+    const cf = $('coverflow');
+    if (cf && cf.scrollLeft) cf.scrollLeft = 0;
+    const cards = Array.from(document.querySelectorAll('#coverStage .cover-card'));
+    const narrow = window.innerWidth <= 370;
+    const spread = narrow ? 116 : 130;
+    const step = narrow ? 28 : 32;
+    cards.forEach((card) => {
+      const index = Number(card.dataset.index);
+      const d = index - state.coverIndex;
+      const abs = Math.abs(d);
+      const sign = d < 0 ? -1 : 1;
+      const x = (abs === 0 ? 0 : sign * (spread + (abs - 1) * step)) + dragPx;
+      const z = -abs * 90;
+      const rotateY = abs === 0 ? 0 : sign * (abs === 1 ? 42 : 50);
+      const scale = abs === 0 ? 1 : Math.max(0.68, 1 - abs * 0.09);
+      const opacity = abs > 2 ? 0 : (abs === 0 ? 1 : Math.max(0.36, 0.78 - (abs - 1) * 0.22));
+      card.style.transform = `translate(-50%, -50%) translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
+      card.style.opacity = String(opacity);
+      card.style.zIndex = String(50 - abs * 10);
     });
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+  }
+
+  function updateCoverflowUI() {
+    const cards = Array.from(document.querySelectorAll('#coverStage .cover-card'));
+    cards.forEach((card) => {
+      const index = Number(card.dataset.index);
+      const active = index === state.coverIndex;
+      card.classList.toggle('is-active', active);
+      const tag = card.querySelector('.cover-pin-tag');
+      if (tag) tag.textContent = active ? '当前置顶' : '点击切换';
+      card.querySelectorAll('button').forEach((btn) => { btn.tabIndex = active ? 0 : -1; });
+      card.tabIndex = active ? -1 : 0;
+      if (active) {
+        card.removeAttribute('role');
+        card.setAttribute('aria-current', 'true');
+      } else {
+        card.setAttribute('role', 'button');
+        card.removeAttribute('aria-current');
+      }
+    });
+    const dots = Array.from(document.querySelectorAll('#coverDots .cover-dot'));
+    dots.forEach((dot, index) => {
+      dot.classList.toggle('is-active', index === state.coverIndex);
+      dot.setAttribute('aria-selected', index === state.coverIndex ? 'true' : 'false');
+    });
+    const count = $('coverCount');
+    if (count) count.textContent = `${state.coverIndex + 1} / ${state.coverLots.length}`;
+    const prev = $('coverPrev');
+    const next = $('coverNext');
+    if (prev) prev.disabled = state.coverIndex <= 0;
+    if (next) next.disabled = state.coverIndex >= state.coverLots.length - 1;
+  }
+
+  function selectCover(index) {
+    const lots = state.coverLots || [];
+    if (!lots.length) return;
+    const next = Math.max(0, Math.min(lots.length - 1, index));
+    if (next === state.coverIndex) return;
+    state.coverIndex = next;
+    state.pinnedId = lots[next]._id;
+    savePinned(false);
+    haptic(8);
+    updateCoverflowUI();
+    layoutCoverflow(0);
+  }
+
+  function bindCoverflowEvents() {
+    const stage = $('coverStage');
+    let drag = null;
+
+    $('coverPrev').addEventListener('click', () => selectCover(state.coverIndex - 1));
+    $('coverNext').addEventListener('click', () => selectCover(state.coverIndex + 1));
+    $('coverflow').addEventListener('scroll', () => {
+      if ($('coverflow').scrollLeft) $('coverflow').scrollLeft = 0;
+    });
+
+    const cleanup = () => {
+      stage.classList.remove('is-dragging');
+      state.coverDrag = 0;
+      drag = null;
+    };
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      drag = {
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        horizontal: false
+      };
+      state.coverDrag = 0;
+      state.coverDragged = false;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.horizontal) {
+        if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(dy)) return;
+        drag.horizontal = true;
+        state.coverDragged = true;
+        stage.classList.add('is-dragging');
+      }
+      e.preventDefault();
+      drag.lastX = e.clientX;
+      state.coverDrag = dx * 0.92;
+      layoutCoverflow(state.coverDrag);
+    }, { passive: false });
+
+    const onEnd = () => {
+      if (!drag) return;
+      const wasHorizontal = drag.horizontal;
+      const delta = state.coverDrag;
+      cleanup();
+      if (wasHorizontal && Math.abs(delta) > 42) {
+        selectCover(state.coverIndex + (delta < 0 ? 1 : -1));
+      } else {
+        layoutCoverflow(0);
+      }
+      if (wasHorizontal) {
+        state.coverDragged = true;
+        setTimeout(() => { state.coverDragged = false; }, 220);
+      }
+    };
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+
+    document.addEventListener('keydown', (e) => {
+      if (!state.coverLots.length) return;
+      if (document.querySelector('.sheet-mask:not(.hidden), .modal-mask:not(.hidden)')) return;
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        haptic(6);
-        openLotPay(lot);
+        selectCover(state.coverIndex - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        selectCover(state.coverIndex + 1);
       }
     });
+  }
 
-    const main = createEl('div', 'card-main');
-    main.appendChild(makeLotThumb(lot, 'lot-thumb'));
-    const body = createEl('div', 'card-body');
+  function renderLots() {
+    const coverEl = $('coverflow');
+    const stage = $('coverStage');
+    const dots = $('coverDots');
+    const emptyEl = $('emptyState');
+    const footEl = $('footHint');
 
-    const titleRow = createEl('div', 'card-title-row');
-    titleRow.appendChild(createEl('div', 'lot-name', lot.name));
-    const more = createEl('button', 'more-btn', '⋯');
-    more.type = 'button';
-    more.setAttribute('aria-label', `编辑${lot.name}`);
-    more.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openEditLot(lot);
-    });
-    titleRow.appendChild(more);
-    body.appendChild(titleRow);
-
-    if (isUnpaid) {
-      const feeRow = createEl('div', 'card-fee-row');
-      feeRow.appendChild(createEl('span', 'badge-unpaid', '待缴费'));
-      const feeWrap = createEl('div', 'fee-wrap');
-      feeWrap.appendChild(createEl('span', 'fee-symbol', '¥'));
-      feeWrap.appendChild(createEl('span', 'fee-num', feeYuan.toFixed(2)));
-      feeRow.appendChild(feeWrap);
-      body.appendChild(feeRow);
-      const metaText = [fee.durationText, fee.couponHint].filter(Boolean).join(' · ');
-      if (metaText) body.appendChild(createEl('div', 'unpaid-meta', metaText));
-    } else {
-      body.appendChild(createEl('div', 'lot-sub', subTextFor(lot, fee, flags)));
-      if (isFree) {
-        body.appendChild(createEl('span', 'badge-green',
-          fee.durationText ? `免费期内 · ${fee.durationText}` : '在场免费期内'));
-      } else if (isNearby) {
-        body.appendChild(createEl('span', 'badge-green', core.formatDistance(lot.distanceMeters)));
-      }
+    if (state.lots.length === 0) {
+      emptyEl.classList.remove('hidden');
+      footEl.classList.add('hidden');
+      coverEl.classList.add('hidden');
+      stage.innerHTML = '';
+      dots.innerHTML = '';
+      state.coverLots = [];
+      $('statusBar').classList.add('hidden');
+      return;
     }
-    main.appendChild(body);
-    card.appendChild(main);
 
-    const footer = createEl('div', 'card-footer');
-    footer.appendChild(makePinButton(lot));
-    const pay = createEl('span', `pay-btn ${isUnpaid ? 'pay-btn-hot' : ''}`,
-      isUnpaid ? '立即缴费' : payLabelFor(lot, fee, false));
-    footer.appendChild(pay);
-    card.appendChild(footer);
-    return card;
+    emptyEl.classList.add('hidden');
+    const lots = getCoverLots();
+    state.coverLots = lots;
+    let active = lots.findIndex((lot) => lot._id === state.pinnedId);
+    if (active < 0) active = 0;
+    state.coverIndex = active;
+
+    stage.innerHTML = '';
+    dots.innerHTML = '';
+    lots.forEach((lot, index) => {
+      stage.appendChild(buildCoverCard(lot, index, lots.length));
+      const dot = createEl('button', 'cover-dot');
+      dot.type = 'button';
+      dot.setAttribute('role', 'tab');
+      dot.setAttribute('aria-label', lot.name);
+      dot.addEventListener('click', () => selectCover(index));
+      dots.appendChild(dot);
+    });
+
+    coverEl.classList.remove('hidden');
+    footEl.classList.remove('hidden');
+    layoutCoverflow(0);
+    updateCoverflowUI();
   }
 
   function syncRenderedWithState() {
@@ -492,51 +624,6 @@
     if (state.renderedLots.length > 0) {
       state.renderedLots = core.sortLots(state.renderedLots, null, state.pinnedId);
     }
-  }
-
-  function renderLots() {
-    const listEl = $('lotList');
-    const focusEl = $('focusCard');
-    const listHead = $('listHead');
-    const emptyEl = $('emptyState');
-    const footEl = $('footHint');
-    listEl.innerHTML = '';
-
-    if (state.lots.length === 0) {
-      emptyEl.classList.remove('hidden');
-      footEl.classList.add('hidden');
-      focusEl.classList.add('hidden');
-      listHead.classList.add('hidden');
-      $('statusBar').classList.add('hidden');
-      return;
-    }
-
-    emptyEl.classList.add('hidden');
-    const items = state.renderedLots.length > 0 ? state.renderedLots : state.lots;
-    const pinned = state.pinnedId ? items.find((lot) => lot._id === state.pinnedId) : null;
-    const others = pinned ? items.filter((lot) => lot._id !== pinned._id) : items;
-
-    if (pinned) {
-      renderFocusCard(pinned);
-      focusEl.classList.remove('hidden');
-    } else {
-      focusEl.classList.add('hidden');
-      focusEl.innerHTML = '';
-    }
-
-    if (others.length > 0) {
-      listHead.classList.remove('hidden');
-      $('listTitle').textContent = pinned ? '其他停车场' : '全部停车场';
-      $('lotCount').textContent = `${others.length} 个`;
-      footEl.classList.remove('hidden');
-    } else {
-      listHead.classList.add('hidden');
-      footEl.classList.add('hidden');
-    }
-
-    others.forEach((lot, index) => {
-      listEl.appendChild(buildLotCard(lot, index));
-    });
   }
 
   async function refreshFees() {
@@ -919,6 +1006,7 @@
   }
 
   function bindEvents() {
+    bindCoverflowEvents();
     $('plateBtn').addEventListener('click', openPlateSheet);
     $('closePlateSheetBtn').addEventListener('click', () => $('plateSheetMask').classList.add('hidden'));
     $('addPlateBtn').addEventListener('click', () => {
