@@ -25,6 +25,8 @@
     renderedLots: [],
     pinnedId: '',
     loading: false,
+    refreshQueued: false,
+    dataVersion: 0,
     lastQueryAt: 0,
     kbPlate: '粤',
     kbProvinceMode: false,
@@ -93,17 +95,24 @@
     }
   }
 
+  function bumpDataVersion() {
+    state.dataVersion += 1;
+  }
+
   function savePlates() {
     localStorage.setItem(KEY_PLATES, JSON.stringify(state.plates));
     localStorage.setItem(KEY_PRIMARY, state.primaryPlate || '');
+    bumpDataVersion();
   }
 
-  function saveLots() {
+  function saveLots(trackChange = true) {
     localStorage.setItem(KEY_LOTS, JSON.stringify(state.lots));
+    if (trackChange) bumpDataVersion();
   }
 
   function savePinned() {
     localStorage.setItem(KEY_PINNED, state.pinnedId || '');
+    bumpDataVersion();
   }
 
   function isWeChat() {
@@ -217,6 +226,22 @@
       refreshFees();
     });
     return btn;
+  }
+
+  function syncRenderedWithState() {
+    const oldById = new Map(state.renderedLots.map((item) => [item._id, item]));
+    state.renderedLots = state.lots.map((lot) => {
+      const old = oldById.get(lot._id);
+      if (!old) return lot;
+      return Object.assign({}, lot, {
+        fee: old.fee,
+        priorityGroup: old.priorityGroup,
+        distanceMeters: old.distanceMeters
+      });
+    });
+    if (state.renderedLots.length > 0) {
+      state.renderedLots = core.sortLots(state.renderedLots, null, state.pinnedId);
+    }
   }
 
   function renderLots() {
@@ -339,10 +364,19 @@
 
   async function refreshFees() {
     if (state.lots.length === 0) {
+      state.renderedLots = [];
+      state.refreshQueued = false;
       renderLots();
+      $('statusBar').classList.add('hidden');
       return;
     }
-    if (state.loading) return;
+    // 先让界面反映最新本地数据，避免查费期间仍显示编辑前内容
+    syncRenderedWithState();
+    renderLots();
+    if (state.loading) {
+      state.refreshQueued = true;
+      return;
+    }
     state.loading = true;
     $('refreshBtn').classList.add('spinning');
 
@@ -353,24 +387,48 @@
     $('statusRight').textContent = '';
 
     try {
-      const loc = await getLocationSoft();
-      const res = await feeClient.queryFees(state.lots, state.primaryPlate, loc, state.pinnedId);
-      state.renderedLots = res.items || state.lots;
-      state.lastQueryAt = Date.now();
-      const d = new Date();
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      const unpaid = (res.summary && res.summary.unpaidCount) || 0;
-      $('statusLeft').textContent = unpaid > 0 ? `${unpaid} 个待缴费` : '当前无待缴费用';
-      $('statusRight').textContent = `${hh}:${mm} 已更新`;
-      renderLots();
+      while (true) {
+        state.refreshQueued = false;
+        if (state.lots.length === 0) {
+          state.renderedLots = [];
+          state.lastQueryAt = Date.now();
+          statusBar.classList.add('hidden');
+          renderLots();
+          break;
+        }
+        const version = state.dataVersion;
+        const snapshot = state.lots.map((lot) => Object.assign({}, lot));
+        const plate = state.primaryPlate;
+        const pinnedId = state.pinnedId;
+        const loc = await getLocationSoft();
+        // 查询期间编辑/删除/置顶/换车牌：丢弃旧结果，用最新数据重查
+        if (version !== state.dataVersion || state.refreshQueued) continue;
+        const res = await feeClient.queryFees(snapshot, plate, loc, pinnedId);
+        if (version !== state.dataVersion || state.refreshQueued) continue;
+        state.renderedLots = res.items || snapshot;
+        state.lastQueryAt = Date.now();
+        const d = new Date();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const unpaid = (res.summary && res.summary.unpaidCount) || 0;
+        $('statusLeft').textContent = unpaid > 0 ? `${unpaid} 个待缴费` : '当前无待缴费用';
+        $('statusRight').textContent = `${hh}:${mm} 已更新`;
+        renderLots();
+        break;
+      }
     } catch {
       $('statusLeft').textContent = '查询异常，点击卡片仍可直达';
+      $('statusRight').textContent = '';
+      syncRenderedWithState();
       renderLots();
     } finally {
       state.loading = false;
       statusBar.classList.remove('loading');
       $('refreshBtn').classList.remove('spinning');
+      if (state.refreshQueued) {
+        state.refreshQueued = false;
+        refreshFees();
+      }
     }
   }
 
@@ -418,7 +476,7 @@
     if (idx >= 0) {
       state.lots[idx].useCount = (Number(state.lots[idx].useCount) || 0) + 1;
       state.lots[idx].lastUsedAt = Date.now();
-      saveLots();
+      saveLots(false);
     }
 
     if (lot.provider === 'wx_minicode') {
@@ -655,7 +713,8 @@
     const now = Date.now();
     newLots.forEach((lot, i) => {
       const key = core.lotKey(lot);
-      const idx = state.lots.findIndex((x) => key && core.lotKey(x) === key);
+      const byId = lot._id ? state.lots.findIndex((x) => x._id === lot._id) : -1;
+      const idx = byId >= 0 ? byId : state.lots.findIndex((x) => key && core.lotKey(x) === key);
       if (idx >= 0) {
         state.lots[idx] = Object.assign({}, state.lots[idx], lot, { updatedAt: now });
       } else {
@@ -867,9 +926,12 @@
     $('deleteLotBtn').addEventListener('click', () => {
       if (!state.editingLotId) return;
       const target = state.lots.find((x) => x._id === state.editingLotId);
-      if (target && core.SEED_LOTS.some((s) => (s.qrContent || s.fallbackImage) === (target.qrContent || target.fallbackImage))) {
+      if (target) {
         const dismissed = loadDismissedSeeds();
         dismissed.add(core.lotKey(target));
+        if (target._id) dismissed.add(target._id);
+        const seed = core.SEED_LOTS.find((s) => s._id === target._id || core.lotKey(s) === core.lotKey(target));
+        if (seed) dismissed.add(core.lotKey(seed));
         saveDismissedSeeds(dismissed);
       }
       state.lots = state.lots.filter((x) => x._id !== state.editingLotId);
@@ -931,12 +993,21 @@
 
     // Auto-refresh when returning from a payment H5 page in WeChat
     const onReturn = () => {
-      if (!document.hidden && Date.now() - state.lastQueryAt > 10000) {
+      if (!document.hidden && state.lastQueryAt > 0 && Date.now() - state.lastQueryAt > 10000) {
         refreshFees();
       }
     };
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('pageshow', onReturn);
+
+    // 同一浏览器多窗口/桌面图标同时打开时，保持列表一致
+    window.addEventListener('storage', (event) => {
+      if (!event.key || ![KEY_LOTS, KEY_PLATES, KEY_PRIMARY, KEY_PINNED, KEY_DISMISSED_SEEDS].includes(event.key)) return;
+      loadStorage();
+      renderPlatePill();
+      bumpDataVersion();
+      refreshFees();
+    });
   }
 
   // Boot

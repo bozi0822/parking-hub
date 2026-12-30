@@ -627,21 +627,26 @@
     const seeds = Array.isArray(seedLots) ? seedLots : [];
     const dismissed = dismissedSet instanceof Set ? dismissedSet : new Set(Array.isArray(dismissedSet) ? dismissedSet : []);
     const seen = new Set(existing.map((l) => lotKey(l)).filter(Boolean));
+    const seenIds = new Set(existing.map((l) => l && l._id).filter(Boolean));
     const now = Date.now();
     let addedCount = 0;
 
     seeds.forEach((seed, i) => {
       if (!seed || !lotKey(seed)) return;
-      const key = seed.qrContent || seed.fallbackImage || seed._id;
-      if (seen.has(key) || dismissed.has(key)) return;
+      const key = lotKey(seed);
+      const seedId = seed._id || '';
+      // 预置停车场用 _id 识别：用户改过链接后仍视为同一个场站，避免旧码被重新补回
+      if ((seedId && (seenIds.has(seedId) || dismissed.has(seedId))) || seen.has(key) || dismissed.has(key)) return;
+      const newId = seedId || `seed_${now}_${i}`;
       existing.push(Object.assign({
-        _id: seed._id || `seed_${now}_${i}`,
+        _id: newId,
         useCount: 0,
         lastUsedAt: 0,
         createdAt: now,
         updatedAt: now
       }, seed));
       seen.add(key);
+      seenIds.add(newId);
       addedCount += 1;
     });
 

@@ -37,6 +37,23 @@ assert.strictEqual(
   3
 );
 
+// 用户修改预置停车场链接后，不能因为原链接缺失而把旧场站重新补回
+const editedSeed = Object.assign({}, phone, {
+  name: '公司地库',
+  qrContent: 'https://example.com/my-parking',
+  updatedAt: 123
+});
+const afterEdit = core.mergeMissingSeeds([editedSeed], core.SEED_LOTS, new Set());
+assert.strictEqual(afterEdit.addedCount, 3);
+assert.strictEqual(afterEdit.lots.length, 4);
+assert.strictEqual(afterEdit.lots.filter((l) => l._id === phone._id).length, 1);
+assert.strictEqual(afterEdit.lots.find((l) => l._id === phone._id).name, '公司地库');
+
+// 用户删除预置停车场后，即使链接被改过，也按 _id 记住删除
+const dismissedById = core.mergeMissingSeeds([], core.SEED_LOTS, new Set([phone._id]));
+assert.strictEqual(dismissedById.addedCount, 3);
+assert.ok(!dismissedById.lots.some((l) => l._id === phone._id));
+
 const withIds = core.SEED_LOTS.map((lot) => Object.assign({ _id: lot._id, fee: { status: 'no_order' } }, lot));
 const sorted = core.sortLots(withIds, null, 'seed_minicode_3');
 assert.strictEqual(sorted[0].name, '印享星停车');
