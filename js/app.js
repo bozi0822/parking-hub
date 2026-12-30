@@ -120,10 +120,31 @@
     if (deferredInstallPrompt || isIos) $('installBar').classList.remove('hidden');
   }
 
+  function haptic(ms = 6) {
+    if (!navigator.vibrate) return;
+    try { navigator.vibrate(ms); } catch {}
+  }
+
+  function attachRipple(el) {
+    el.addEventListener('pointerdown', (event) => {
+      if (event.button && event.button !== 0) return;
+      if (event.target && event.target.closest && event.target.closest('button')) return;
+      const rect = el.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'ripple';
+      ripple.style.left = `${event.clientX - rect.left}px`;
+      ripple.style.top = `${event.clientY - rect.top}px`;
+      el.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 700);
+    });
+  }
+
   let toastTimer = null;
   function showToast(msg, duration = 2200) {
     const el = $('toast');
+    el.classList.add('hidden');
     el.textContent = msg;
+    void el.offsetWidth;
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), duration);
@@ -164,6 +185,7 @@
   function renderPlatePill() {
     const dot = $('plateDot');
     const txt = $('plateText');
+    $('plateBtn').classList.toggle('has-plate', Boolean(state.primaryPlate));
     if (state.primaryPlate) {
       txt.textContent = core.formatPlate(state.primaryPlate);
       dot.classList.toggle('plate-dot-nev', core.isNevPlate(state.primaryPlate));
@@ -186,6 +208,7 @@
     btn.type = 'button';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      haptic(8);
       state.pinnedId = pinned ? '' : lot._id;
       savePinned();
       showToast(pinned ? '已取消置顶' : `已置顶：${lot.name}`);
@@ -213,7 +236,7 @@
     footEl.classList.remove('hidden');
 
     const items = state.renderedLots.length > 0 ? state.renderedLots : state.lots;
-    items.forEach((lot) => {
+    items.forEach((lot, index) => {
       const fee = lot.fee || {};
       const feeYuan = Number(fee.feeYuan) || 0;
       const isUnpaid = lot.priorityGroup === 'unpaid' || feeYuan > 0;
@@ -221,7 +244,23 @@
       const isNearby = !isUnpaid && !isFree && lot.priorityGroup === 'nearby';
 
       const card = createEl('article', 'card');
-      card.addEventListener('click', () => openLotPay(lot));
+      card.classList.toggle('card-pinned', state.pinnedId === lot._id);
+      card.style.setProperty('--i', String(index));
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', `${lot.name}，点击缴费`);
+      attachRipple(card);
+      card.addEventListener('click', () => {
+        haptic(6);
+        openLotPay(lot);
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          haptic(6);
+          openLotPay(lot);
+        }
+      });
 
       if (isUnpaid) {
         card.classList.add('card-unpaid');
@@ -309,6 +348,7 @@
 
     const statusBar = $('statusBar');
     statusBar.classList.remove('hidden');
+    statusBar.classList.add('loading');
     $('statusLeft').textContent = '正在查询费用…';
     $('statusRight').textContent = '';
 
@@ -329,6 +369,7 @@
       renderLots();
     } finally {
       state.loading = false;
+      statusBar.classList.remove('loading');
       $('refreshBtn').classList.remove('spinning');
     }
   }
