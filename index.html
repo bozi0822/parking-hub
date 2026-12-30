@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0e8f83">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <title>停车码 · 手机一键缴费</title>
+  <link rel="stylesheet" href="./style.css?v=20261230">
+</head>
+<body>
+  <div class="page">
+    <!-- 顶部极简栏 -->
+    <header class="top-bar">
+      <button type="button" id="plateBtn" class="plate-pill" aria-label="切换车牌">
+        <span id="plateDot" class="plate-dot"></span>
+        <span id="plateText" class="plate-text">设置车牌</span>
+        <span class="plate-arrow">▾</span>
+      </button>
+
+      <div class="top-actions">
+        <button type="button" id="refreshBtn" class="icon-btn" aria-label="刷新费用" title="刷新">↻</button>
+        <button type="button" id="shareBtn" class="text-btn" aria-label="分享给家人">分享</button>
+        <button type="button" id="addBtn" class="add-btn" aria-label="添加停车场">+</button>
+      </div>
+    </header>
+
+    <!-- 添加到主屏幕提示 -->
+    <div id="installBar" class="install-bar hidden">
+      <span class="install-text">添加到主屏幕，出门一键打开</span>
+      <button type="button" id="installBtn" class="install-go">添加</button>
+      <button type="button" id="installClose" class="install-close" aria-label="关闭">×</button>
+    </div>
+
+    <!-- 家人分享导入提示 -->
+    <div id="shareBanner" class="share-banner hidden">
+      <div id="shareBannerText" class="share-banner-text"></div>
+      <div class="share-banner-actions">
+        <button type="button" id="shareImportBtn" class="btn-sm btn-teal">导入</button>
+        <button type="button" id="shareDismissBtn" class="btn-sm btn-muted">忽略</button>
+      </div>
+    </div>
+
+    <!-- 状态轻提示 -->
+    <div id="statusBar" class="meta-strip hidden">
+      <span id="statusLeft"></span>
+      <span id="statusRight"></span>
+    </div>
+
+    <!-- 空状态 -->
+    <section id="emptyState" class="empty-card hidden">
+      <h2 class="empty-title">还没有保存停车场</h2>
+      <p class="empty-desc">点击直达 H5 缴费页，无需长按识别二维码；有待缴费用自动置顶</p>
+      <button type="button" id="seedBtn" class="btn-primary">一键导入预置停车场</button>
+      <div class="empty-sub-hint">互助停车 · 莲花公园 · 印享星停车 · 广铁U彩</div>
+      <button type="button" id="emptyAlbumBtn" class="btn-ghost">从相册批量导入其他码</button>
+    </section>
+
+    <!-- 自动分层排序列表 -->
+    <main id="lotList" class="lot-list"></main>
+    <p id="footHint" class="list-foot-hint hidden">点击卡片一键直达 H5 缴费 · 点右侧 ⋯ 编辑或删除</p>
+  </div>
+
+  <!-- 车牌切换抽屉 -->
+  <div id="plateSheetMask" class="sheet-mask hidden">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <span class="sheet-title">切换默认车牌</span>
+        <button type="button" id="closePlateSheetBtn" class="sheet-close">关闭</button>
+      </div>
+      <div id="plateList" class="plate-list"></div>
+      <button type="button" id="addPlateBtn" class="btn-primary sheet-add-btn">添加备用车牌</button>
+    </div>
+  </div>
+
+  <!-- 自定义车牌键盘 -->
+  <div id="kbMask" class="sheet-mask hidden">
+    <div class="pk-sheet">
+      <div class="pk-header">
+        <button type="button" id="kbCancelBtn" class="pk-cancel">取消</button>
+        <span class="pk-title">设置查询车牌</span>
+        <button type="button" id="kbDoneBtn" class="pk-done">确定</button>
+      </div>
+      <div id="kbSlots" class="pk-slots"></div>
+      <div id="kbKeys"></div>
+    </div>
+  </div>
+
+  <!-- 添加 / 相册批量导入 / 编辑抽屉 -->
+  <div id="addSheetMask" class="sheet-mask hidden">
+    <div class="sheet-panel sheet-scroll">
+      <div class="sheet-head">
+        <span id="addSheetTitle" class="sheet-title">添加停车场</span>
+        <button type="button" id="closeAddSheetBtn" class="sheet-close">关闭</button>
+      </div>
+
+      <div id="batchSection">
+        <label class="album-drop" for="albumInput">
+          <span class="album-title">相册批量导入（支持多选）</span>
+          <span class="album-desc">浏览器本地离线识码，可一次选中多张停车码照片</span>
+        </label>
+        <input id="albumInput" type="file" accept="image/*" multiple class="sr-only">
+        <button type="button" id="syncSeedBtn" class="btn-ghost">补全预置停车场（互助 / 莲花公园 / 印享星 / 广铁U彩）</button>
+
+        <div id="pendingWrap" class="hidden">
+          <div class="section-label">待保存（<span id="pendingCount">0</span>）</div>
+          <div id="pendingList"></div>
+          <button type="button" id="savePendingBtn" class="btn-primary">一键保存全部</button>
+        </div>
+      </div>
+
+      <div class="section-label" id="formSectionLabel">手动录入 / 编辑</div>
+      <div class="form-card">
+        <div class="field">
+          <label class="label" for="inputName">停车场简称</label>
+          <input id="inputName" class="input" type="text" placeholder="例如：公司地库、莲花公园">
+        </div>
+        <div class="field">
+          <label class="label" for="inputUrl">付款码链接 / 小程序短链</label>
+          <input id="inputUrl" class="input" type="text" placeholder="粘贴 H5 链接或 #小程序:// 短链">
+          <div id="providerHint" class="hint">通用停车码 · 一键直达</div>
+        </div>
+        <div class="field field-last">
+          <span class="label">位置（可选，附近 500m 自动靠前）</span>
+          <div class="loc-row">
+            <span id="locText" class="loc-text">未记录位置</span>
+            <button type="button" id="recordLocBtn" class="loc-btn">记录当前位置</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="saveSingleBtn" class="btn-primary">保存停车场</button>
+      <button type="button" id="deleteLotBtn" class="btn-danger hidden">删除该停车场</button>
+    </div>
+  </div>
+
+  <!-- 兜底原图弹窗（仅无法解码出 URL 的葵花码等图片使用） -->
+  <div id="fallbackModalMask" class="modal-mask hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span id="fallbackTitle" class="modal-title"></span>
+        <button type="button" id="closeFallbackBtn" class="modal-close">×</button>
+      </div>
+      <div class="fallback-img-wrap">
+        <img id="fallbackImg" alt="停车码原图">
+      </div>
+      <p id="fallbackTip" class="fallback-tip">该图片未能解析出 H5 链接，请长按图片识别二维码</p>
+      <div class="fallback-actions">
+        <button type="button" id="fallbackCopyBtn" class="btn-primary">复制</button>
+        <button type="button" id="fallbackWxBtn" class="btn-ghost">打开微信</button>
+        <a id="fallbackSaveBtn" class="btn-ghost" href="#" download>保存图片</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./vendor/jsQR.js"></script>
+  <script src="./js/core.js?v=20261230"></script>
+  <script src="./js/qr-batch.js?v=20261230"></script>
+  <script src="./js/fee-client.js?v=20261230"></script>
+  <script src="./js/app.js?v=20261230"></script>
+  <script>
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+const assert = require('node:assert');
+const core = require('../js/core.js');
+
+const kapark = core.SEED_LOTS.find((l) => l.provider === 'kapark');
+const phone = core.SEED_LOTS.find((l) => l.provider === 'phone580');
+const mini = core.SEED_LOTS.find((l) => l.provider === 'wx_minicode');
+const ydt = core.SEED_LOTS.find((l) => l.provider === 'ydt');
+
+assert.strictEqual(core.SEED_LOTS.length, 4);
+assert.ok(mini && mini.fallbackImage === 'codes/park3.jpg' && mini.qrContent === '');
+assert.strictEqual(
+  core.buildPayTargetUrl(kapark, '粤B12345'),
+  'https://h5.kapark.cn/parking/tmp?iParkID=-1&AppId=kpwechat01&id=1&plate=%E7%B2%A4B12345'
+);
+assert.strictEqual(
+  core.buildPayTargetUrl(ydt, '粤B12345'),
+  'https://wxydt.yidianting.xin/op881#/scanCode/checkFee?carLicenseNumber=%E7%B2%A4B12345'
+);
+assert.strictEqual(core.buildPayTargetUrl(ydt, ''), 'https://wxydt.yidianting.xin/op881');
+assert.strictEqual(
+  core.buildPayTargetUrl(phone, '粤B12345'),
+  'https://parking.phone580.com/platform-fzs/#/home?codeId=65d5c54ee4b0351587deb610'
+);
+assert.strictEqual(core.buildPayTargetUrl({ provider: 'generic', qrContent: 'javascript:alert(1)' }, ''), '');
+assert.strictEqual(core.inferProviderFromUrl('https://wxydt.yidianting.xin/op881').provider, 'ydt');
+
+const token = core.encodeSharePayload(core.SEED_LOTS);
+const decoded = core.decodeSharePayload(token);
+assert.strictEqual(decoded.length, 4);
+assert.strictEqual(decoded.find((l) => l.provider === 'wx_minicode').fallbackImage, 'codes/park3.jpg');
+
+const fresh = core.mergeMissingSeeds([], core.SEED_LOTS, new Set());
+assert.strictEqual(fresh.addedCount, 4);
+assert.strictEqual(core.mergeMissingSeeds(fresh.lots, core.SEED_LOTS, new Set()).addedCount, 0);
+assert.strictEqual(
+  core.mergeMissingSeeds([{ _id: 'x', fallbackImage: 'codes/park3.jpg', qrContent: '' }], core.SEED_LOTS, new Set()).addedCount,
+  3
+);
+
+const withIds = core.SEED_LOTS.map((lot) => Object.assign({ _id: lot._id, fee: { status: 'no_order' } }, lot));
+const sorted = core.sortLots(withIds, null, 'seed_minicode_3');
+assert.strictEqual(sorted[0].name, '印享星停车');
+
+console.log('core tests passed');
