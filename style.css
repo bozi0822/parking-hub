@@ -3279,13 +3279,13 @@ body {
    Large Cards · 丝滑惯性滑动
    ============================================================ */
 .coverflow {
-  --cover-stage-h: 486px;
+  --cover-stage-h: 520px;
   margin-bottom: 0;
 }
 
 .cover-card {
   width: min(356px, 90vw);
-  height: 438px;
+  height: 472px;
   transition: none;
   will-change: transform, opacity;
 }
@@ -3403,12 +3403,12 @@ body {
 
 @media (max-width: 370px) {
   .coverflow {
-    --cover-stage-h: 468px;
+    --cover-stage-h: 500px;
   }
 
   .cover-card {
     width: min(356px, 90vw);
-    height: 420px;
+    height: 452px;
   }
 
   .cover-sleeve {

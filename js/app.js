@@ -274,7 +274,7 @@
       const img = document.createElement('img');
       img.src = lot.fallbackImage;
       img.alt = '';
-      img.loading = 'lazy';
+      img.loading = 'eager';
       btn.appendChild(img);
     } else {
       const letter = (String(lot.name || 'P').trim().slice(0, 1) || 'P');
@@ -442,7 +442,7 @@
       const z = -Math.min(abs, 2.5) * 72;
       const rotateY = sign * Math.min(52, abs * 44);
       const scale = Math.max(0.7, 1 - Math.min(abs, 2.5) * 0.11);
-      const opacity = abs > 2.2 ? 0 : Math.max(0.06, 1 - Math.max(0, abs - 0.04) * 0.82);
+      const opacity = abs > 2.2 ? 0 : Math.max(0.03, 1 - Math.max(0, abs - 0.04) * 0.92);
       card.style.transform = `translate(-50%, -50%) translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
       card.style.opacity = String(opacity);
       card.style.zIndex = String(Math.round(100 - abs * 10));
