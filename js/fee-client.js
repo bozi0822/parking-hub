@@ -5,6 +5,7 @@
 
   let tokenCache = { token: '', ymd: '', expiresAt: 0 };
   let backendAvailable = null; // null = unknown, true/false = probed
+  const isStaticHost = /\.github\.io$/i.test((root.location && root.location.hostname) || '');
 
   function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -185,7 +186,7 @@
     }
 
     // Try lightweight Node backend proxy if running on http(s) and not already proven absent
-    if (backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
+    if (!isStaticHost && backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
       try {
         const res = await fetchWithTimeout(
           './api/query-fees',
@@ -223,7 +224,7 @@
       return core.inferProviderFromUrl(qrContent);
     }
 
-    if (backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
+    if (!isStaticHost && backendAvailable !== false && /^https?:/i.test(root.location.protocol)) {
       try {
         const res = await fetchWithTimeout(
           './api/parse-qr',
