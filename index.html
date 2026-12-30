@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 手机一键缴费</title>
-  <link rel="stylesheet" href="./style.css?v=20261231c">
+  <link rel="stylesheet" href="./style.css?v=20261231f">
 </head>
 <body>
   <div class="page">
@@ -77,9 +77,20 @@
       <button type="button" id="emptyAlbumBtn" class="btn-ghost">从相册批量导入其他码</button>
     </section>
 
+    <!-- 当前置顶动态卡片 -->
+    <section id="focusCard" class="focus-card hidden" aria-live="polite"></section>
+
+    <div id="listHead" class="list-head hidden">
+      <div class="list-head-copy">
+        <div class="list-kicker">ALL PARKING</div>
+        <h2 id="listTitle" class="list-title">其他停车场</h2>
+      </div>
+      <span id="lotCount" class="list-count"></span>
+    </div>
+
     <!-- 自动分层排序列表 -->
     <main id="lotList" class="lot-list"></main>
-    <p id="footHint" class="list-foot-hint hidden">点击卡片一键直达 H5 缴费 · 点右侧 ⋯ 编辑或删除</p>
+    <p id="footHint" class="list-foot-hint hidden">点击卡片直达缴费 · 点左侧二维码看原图 · 点 ⋯ 编辑</p>
   </div>
 
   <!-- 车牌切换抽屉 -->
@@ -176,10 +187,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20261231c"></script>
-  <script src="./js/qr-batch.js?v=20261231c"></script>
-  <script src="./js/fee-client.js?v=20261231c"></script>
-  <script src="./js/app.js?v=20261231c"></script>
+  <script src="./js/core.js?v=20261231f"></script>
+  <script src="./js/qr-batch.js?v=20261231f"></script>
+  <script src="./js/fee-client.js?v=20261231f"></script>
+  <script src="./js/app.js?v=20261231f"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

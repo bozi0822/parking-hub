@@ -211,21 +211,271 @@
     return el;
   }
 
+  function togglePin(lot) {
+    const pinned = state.pinnedId === lot._id;
+    haptic(8);
+    state.pinnedId = pinned ? '' : lot._id;
+    savePinned();
+    showToast(pinned ? '已取消置顶' : `已置顶：${lot.name}`);
+    state.renderedLots = core.sortLots(state.renderedLots, null, state.pinnedId);
+    refreshFees();
+  }
+
   function makePinButton(lot) {
     const pinned = state.pinnedId === lot._id;
-    const btn = createEl('button', `pin-btn ${pinned ? 'pin-btn-active' : ''}`, pinned ? '已置顶' : '置顶');
+    const btn = createEl('button', `pin-btn ${pinned ? 'pin-btn-active' : ''}`);
     btn.type = 'button';
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4Z"/></svg><span>${pinned ? '已置顶' : '置顶'}</span>`;
+    btn.setAttribute('aria-label', pinned ? `取消置顶${lot.name}` : `置顶${lot.name}`);
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      haptic(8);
-      state.pinnedId = pinned ? '' : lot._id;
-      savePinned();
-      showToast(pinned ? '已取消置顶' : `已置顶：${lot.name}`);
-      state.renderedLots = core.sortLots(state.renderedLots, null, state.pinnedId);
-      renderLots();
-      refreshFees();
+      togglePin(lot);
     });
     return btn;
+  }
+
+  function getLotFlags(lot) {
+    const fee = lot.fee || {};
+    const feeYuan = Number(fee.feeYuan) || 0;
+    const isUnpaid = lot.priorityGroup === 'unpaid' || feeYuan > 0;
+    const isFree = !isUnpaid && (lot.priorityGroup === 'free_in_park' || fee.status === 'free_in_park');
+    const isNearby = !isUnpaid && !isFree && lot.priorityGroup === 'nearby';
+    return { fee, feeYuan, isUnpaid, isFree, isNearby };
+  }
+
+  function subTextFor(lot, fee, flags) {
+    if (flags.isUnpaid) return lot.address || '提前缴费 · 闸口直接通行';
+    if (flags.isFree) return '在场免费期内 · 点击直达';
+    if (flags.isNearby) return '附近停车场 · 点击直达';
+    if (!state.primaryPlate) return '设置车牌后自动显示停车费';
+    if (fee.status === 'no_order') return '暂无需缴费 · 点击直达';
+    if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') return '小程序短链 · 复制去微信打开';
+    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '微信小程序 · 扫码或复制名称';
+    if (lot.provider === 'phone580' || fee.status === 'auth_required') {
+      return isWeChat() ? '微信内点击直达缴费' : '点击看码 / 去微信打开';
+    }
+    if (lot.provider === 'ydt' || fee.status === 'direct') return '一点停 · 点击直达查费';
+    if (fee.status === 'error') return fee.message || '查费超时 · 点击直达';
+    if (lot.provider === 'kapark') return '支持自动查费 · 点击直达';
+    if (!lot.qrContent && lot.fallbackImage) return '点击查看原图长按识码';
+    return '点击一键直达缴费';
+  }
+
+  function payLabelFor(lot, fee, isUnpaid) {
+    if (isUnpaid) return '立即缴费';
+    if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '打开小程序码';
+    if (lot.provider === 'phone580' && !isWeChat()) return '查看二维码 / 去微信';
+    if (lot.provider === 'ydt' || fee.status === 'direct') return '去查费缴费';
+    return '去缴费';
+  }
+
+  function makeLotThumb(lot, className) {
+    const btn = createEl('button', className);
+    btn.type = 'button';
+    btn.setAttribute('aria-label', `查看${lot.name}二维码`);
+    if (lot.fallbackImage) {
+      const img = document.createElement('img');
+      img.src = lot.fallbackImage;
+      img.alt = '';
+      img.loading = 'lazy';
+      btn.appendChild(img);
+    } else {
+      const letter = (String(lot.name || 'P').trim().slice(0, 1) || 'P');
+      btn.appendChild(createEl('span', 'thumb-letter', letter));
+    }
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic(5);
+      openFallback(lot, lot.provider);
+    });
+    return btn;
+  }
+
+  function buildFocusFee(lot, flags) {
+    const { fee, feeYuan, isUnpaid, isFree } = flags;
+    const box = createEl('div', 'focus-fee');
+    if (isUnpaid) {
+      box.classList.add('is-unpaid');
+      box.appendChild(createEl('div', 'focus-fee-label', '待缴停车费'));
+      const amount = createEl('div', 'focus-amount');
+      amount.appendChild(createEl('span', 'focus-yen', '¥'));
+      amount.appendChild(createEl('span', 'focus-num', feeYuan.toFixed(2)));
+      box.appendChild(amount);
+      const metaText = [fee.durationText, fee.couponHint].filter(Boolean).join(' · ');
+      if (metaText) box.appendChild(createEl('div', 'focus-meta', metaText));
+      return box;
+    }
+    if (isFree) {
+      box.appendChild(createEl('div', 'focus-fee-label', '当前状态'));
+      box.appendChild(createEl('div', 'focus-fee-value', '在场免费期内'));
+      if (fee.durationText) box.appendChild(createEl('div', 'focus-meta', fee.durationText));
+      return box;
+    }
+
+    let label = '当前状态';
+    let value = '可直接前往官方缴费';
+    if (!state.primaryPlate) {
+      label = '自动查费';
+      value = '尚未设置车牌';
+    } else if (fee.status === 'no_order') {
+      value = '暂无待缴费用';
+    } else if (fee.status === 'error') {
+      label = '查询提示';
+      value = fee.message || '查费超时';
+    } else if (lot.provider === 'ydt' || fee.status === 'direct') {
+      label = '一点停';
+      value = '直达官方查费页';
+    } else if (lot.provider === 'phone580' || fee.status === 'auth_required') {
+      label = '缴费方式';
+      value = isWeChat() ? '微信内直达缴费' : '查看二维码 / 去微信';
+    } else if (lot.provider === 'wx_minicode' || fee.status === 'minicode') {
+      label = '小程序码';
+      value = '扫码或复制名称';
+    } else if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') {
+      label = '微信小程序';
+      value = '复制短链去微信打开';
+    }
+    box.appendChild(createEl('div', 'focus-fee-label', label));
+    box.appendChild(createEl('div', 'focus-fee-value', value));
+    if (!state.primaryPlate) {
+      const plateBtn = createEl('button', 'focus-plate-cta', '去设置车牌');
+      plateBtn.type = 'button';
+      plateBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        haptic(5);
+        openPlateSheet();
+      });
+      box.appendChild(plateBtn);
+    }
+    return box;
+  }
+
+  function renderFocusCard(lot) {
+    const el = $('focusCard');
+    const flags = getLotFlags(lot);
+    el.className = `focus-card ${flags.isUnpaid ? 'is-unpaid' : 'is-neutral'}`;
+    el.innerHTML = '';
+
+    const top = createEl('div', 'focus-top');
+    const pinLabel = createEl('div', 'focus-pin-label');
+    pinLabel.appendChild(createEl('span', 'focus-pin-dot'));
+    pinLabel.appendChild(document.createTextNode('当前置顶'));
+    top.appendChild(pinLabel);
+
+    const tools = createEl('div', 'focus-tools');
+    const qrBtn = createEl('button', 'focus-tool', '二维码');
+    qrBtn.type = 'button';
+    qrBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      haptic(5);
+      openFallback(lot, lot.provider);
+    });
+    const editBtn = createEl('button', 'focus-tool', '编辑');
+    editBtn.type = 'button';
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditLot(lot);
+    });
+    tools.appendChild(qrBtn);
+    tools.appendChild(editBtn);
+    top.appendChild(tools);
+    el.appendChild(top);
+
+    const main = createEl('div', 'focus-main');
+    main.appendChild(makeLotThumb(lot, 'focus-thumb'));
+    const info = createEl('div', 'focus-info');
+    info.appendChild(createEl('div', 'focus-name', lot.name));
+    info.appendChild(createEl('div', 'focus-sub', lot.address || subTextFor(lot, flags.fee, flags)));
+    info.appendChild(buildFocusFee(lot, flags));
+    main.appendChild(info);
+    el.appendChild(main);
+
+    const actions = createEl('div', 'focus-actions');
+    const payBtn = createEl('button', 'focus-pay', payLabelFor(lot, flags.fee, flags.isUnpaid));
+    payBtn.type = 'button';
+    payBtn.addEventListener('click', () => {
+      haptic(8);
+      openLotPay(lot);
+    });
+    const unpinBtn = createEl('button', 'focus-unpin', '取消置顶');
+    unpinBtn.type = 'button';
+    unpinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePin(lot);
+    });
+    actions.appendChild(payBtn);
+    actions.appendChild(unpinBtn);
+    el.appendChild(actions);
+  }
+
+  function buildLotCard(lot, index) {
+    const flags = getLotFlags(lot);
+    const { fee, feeYuan, isUnpaid, isFree, isNearby } = flags;
+    const card = createEl('article', 'card');
+    if (isUnpaid) card.classList.add('card-unpaid');
+    else if (isFree || isNearby) card.classList.add('card-focus');
+    card.style.setProperty('--i', String(index));
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `${lot.name}，点击缴费`);
+    attachRipple(card);
+    card.addEventListener('click', () => {
+      haptic(6);
+      openLotPay(lot);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        haptic(6);
+        openLotPay(lot);
+      }
+    });
+
+    const main = createEl('div', 'card-main');
+    main.appendChild(makeLotThumb(lot, 'lot-thumb'));
+    const body = createEl('div', 'card-body');
+
+    const titleRow = createEl('div', 'card-title-row');
+    titleRow.appendChild(createEl('div', 'lot-name', lot.name));
+    const more = createEl('button', 'more-btn', '⋯');
+    more.type = 'button';
+    more.setAttribute('aria-label', `编辑${lot.name}`);
+    more.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditLot(lot);
+    });
+    titleRow.appendChild(more);
+    body.appendChild(titleRow);
+
+    if (isUnpaid) {
+      const feeRow = createEl('div', 'card-fee-row');
+      feeRow.appendChild(createEl('span', 'badge-unpaid', '待缴费'));
+      const feeWrap = createEl('div', 'fee-wrap');
+      feeWrap.appendChild(createEl('span', 'fee-symbol', '¥'));
+      feeWrap.appendChild(createEl('span', 'fee-num', feeYuan.toFixed(2)));
+      feeRow.appendChild(feeWrap);
+      body.appendChild(feeRow);
+      const metaText = [fee.durationText, fee.couponHint].filter(Boolean).join(' · ');
+      if (metaText) body.appendChild(createEl('div', 'unpaid-meta', metaText));
+    } else {
+      body.appendChild(createEl('div', 'lot-sub', subTextFor(lot, fee, flags)));
+      if (isFree) {
+        body.appendChild(createEl('span', 'badge-green',
+          fee.durationText ? `免费期内 · ${fee.durationText}` : '在场免费期内'));
+      } else if (isNearby) {
+        body.appendChild(createEl('span', 'badge-green', core.formatDistance(lot.distanceMeters)));
+      }
+    }
+    main.appendChild(body);
+    card.appendChild(main);
+
+    const footer = createEl('div', 'card-footer');
+    footer.appendChild(makePinButton(lot));
+    const pay = createEl('span', `pay-btn ${isUnpaid ? 'pay-btn-hot' : ''}`,
+      isUnpaid ? '立即缴费' : payLabelFor(lot, fee, false));
+    footer.appendChild(pay);
+    card.appendChild(footer);
+    return card;
   }
 
   function syncRenderedWithState() {
@@ -246,6 +496,8 @@
 
   function renderLots() {
     const listEl = $('lotList');
+    const focusEl = $('focusCard');
+    const listHead = $('listHead');
     const emptyEl = $('emptyState');
     const footEl = $('footHint');
     listEl.innerHTML = '';
@@ -253,112 +505,37 @@
     if (state.lots.length === 0) {
       emptyEl.classList.remove('hidden');
       footEl.classList.add('hidden');
+      focusEl.classList.add('hidden');
+      listHead.classList.add('hidden');
       $('statusBar').classList.add('hidden');
       return;
     }
 
     emptyEl.classList.add('hidden');
-    footEl.classList.remove('hidden');
-
     const items = state.renderedLots.length > 0 ? state.renderedLots : state.lots;
-    items.forEach((lot, index) => {
-      const fee = lot.fee || {};
-      const feeYuan = Number(fee.feeYuan) || 0;
-      const isUnpaid = lot.priorityGroup === 'unpaid' || feeYuan > 0;
-      const isFree = !isUnpaid && (lot.priorityGroup === 'free_in_park' || fee.status === 'free_in_park');
-      const isNearby = !isUnpaid && !isFree && lot.priorityGroup === 'nearby';
+    const pinned = state.pinnedId ? items.find((lot) => lot._id === state.pinnedId) : null;
+    const others = pinned ? items.filter((lot) => lot._id !== pinned._id) : items;
 
-      const card = createEl('article', 'card');
-      card.classList.toggle('card-pinned', state.pinnedId === lot._id);
-      card.style.setProperty('--i', String(index));
-      card.tabIndex = 0;
-      card.setAttribute('role', 'button');
-      card.setAttribute('aria-label', `${lot.name}，点击缴费`);
-      attachRipple(card);
-      card.addEventListener('click', () => {
-        haptic(6);
-        openLotPay(lot);
-      });
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          haptic(6);
-          openLotPay(lot);
-        }
-      });
+    if (pinned) {
+      renderFocusCard(pinned);
+      focusEl.classList.remove('hidden');
+    } else {
+      focusEl.classList.add('hidden');
+      focusEl.innerHTML = '';
+    }
 
-      if (isUnpaid) {
-        card.classList.add('card-unpaid');
-        const top = createEl('div', 'unpaid-top');
-        const left = createEl('div');
-        left.appendChild(createEl('span', 'badge-unpaid', '待缴费'));
-        left.appendChild(createEl('div', 'lot-name lot-name-lg', lot.name));
-        const feeWrap = createEl('div', 'fee-wrap');
-        feeWrap.appendChild(createEl('span', 'fee-symbol', '¥'));
-        feeWrap.appendChild(createEl('span', 'fee-num', feeYuan.toFixed(2)));
-        top.appendChild(left);
-        top.appendChild(feeWrap);
+    if (others.length > 0) {
+      listHead.classList.remove('hidden');
+      $('listTitle').textContent = pinned ? '其他停车场' : '全部停车场';
+      $('lotCount').textContent = `${others.length} 个`;
+      footEl.classList.remove('hidden');
+    } else {
+      listHead.classList.add('hidden');
+      footEl.classList.add('hidden');
+    }
 
-        const bottom = createEl('div', 'unpaid-bottom');
-        const meta = createEl('div', 'unpaid-meta', [fee.durationText, fee.couponHint].filter(Boolean).join(' · '));
-        const right = createEl('div', 'row-right');
-        right.appendChild(createEl('span', 'pay-btn pay-btn-hot', '一键直达'));
-        right.appendChild(makePinButton(lot));
-        const more = createEl('button', 'more-btn', '⋯');
-        more.type = 'button';
-        more.addEventListener('click', (e) => { e.stopPropagation(); openEditLot(lot); });
-        right.appendChild(more);
-        bottom.appendChild(meta);
-        bottom.appendChild(right);
-
-        card.appendChild(top);
-        card.appendChild(bottom);
-      } else if (isFree || isNearby) {
-        card.classList.add('card-focus');
-        const row = createEl('div', 'row-main');
-        const info = createEl('div', 'row-info');
-        info.appendChild(createEl('div', 'lot-name', lot.name));
-        const badgeText = isFree
-          ? (fee.durationText ? `免费期内 · ${fee.durationText}` : '在场免费期内')
-          : core.formatDistance(lot.distanceMeters);
-        info.appendChild(createEl('span', 'badge-green', badgeText));
-        const right = createEl('div', 'row-right');
-        right.appendChild(createEl('span', 'pay-btn', '直达缴费'));
-        right.appendChild(makePinButton(lot));
-        const more = createEl('button', 'more-btn', '⋯');
-        more.type = 'button';
-        more.addEventListener('click', (e) => { e.stopPropagation(); openEditLot(lot); });
-        right.appendChild(more);
-        row.appendChild(info);
-        row.appendChild(right);
-        card.appendChild(row);
-      } else {
-        const row = createEl('div', 'row-main');
-        const info = createEl('div', 'row-info');
-        info.appendChild(createEl('div', 'lot-name', lot.name));
-        let sub = '点击一键直达缴费';
-        if (fee.status === 'no_order') sub = '暂无需缴费 · 点击直达';
-        else if (lot.provider === 'wx_shortlink' || fee.status === 'shortlink') sub = '小程序短链 · 点击复制去微信打开';
-        else if (lot.provider === 'wx_minicode' || fee.status === 'minicode') sub = '小程序 · 扫码或复制名称';
-        else if (lot.provider === 'phone580' || fee.status === 'auth_required') sub = isWeChat() ? '微信内点击直达缴费' : '点击看码 / 去微信打开';
-        else if (lot.provider === 'ydt' || fee.status === 'direct') sub = '一点停 · 点击直达查费';
-        else if (fee.status === 'error') sub = fee.message || '查费超时 · 点击直达';
-        else if (lot.provider === 'kapark') sub = '支持自动查费 · 点击直达';
-        else if (!lot.qrContent && lot.fallbackImage) sub = '点击查看原图长按识码';
-        info.appendChild(createEl('div', 'lot-sub', sub));
-        const right = createEl('div', 'row-right');
-        right.appendChild(createEl('span', 'pay-btn', lot.provider === 'wx_minicode' ? '去扫码' : '去缴费'));
-        right.appendChild(makePinButton(lot));
-        const more = createEl('button', 'more-btn', '⋯');
-        more.type = 'button';
-        more.addEventListener('click', (e) => { e.stopPropagation(); openEditLot(lot); });
-        right.appendChild(more);
-        row.appendChild(info);
-        row.appendChild(right);
-        card.appendChild(row);
-      }
-
-      listEl.appendChild(card);
+    others.forEach((lot, index) => {
+      listEl.appendChild(buildLotCard(lot, index));
     });
   }
 

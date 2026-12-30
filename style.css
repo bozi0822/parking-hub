@@ -1588,3 +1588,556 @@ a:focus-visible,
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   动态置顶卡片 + 新版列表卡片
+   ============================================================ */
+.focus-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 100% at 92% 0%, rgba(226, 198, 142, 0.16), transparent 42%),
+    linear-gradient(145deg, #0e5c50 0%, #083d34 52%, #052a24 100%);
+  border: 1px solid rgba(226, 198, 142, 0.32);
+  box-shadow:
+    0 24px 54px rgba(4, 38, 32, 0.24),
+    0 4px 10px rgba(4, 38, 32, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #f3fbf7;
+  animation: focusIn 0.52s var(--ease) both;
+}
+
+.focus-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(226, 198, 142, 0.22), transparent 30%),
+    radial-gradient(circle at 0% 100%, rgba(20, 150, 130, 0.28), transparent 45%);
+  pointer-events: none;
+}
+
+.focus-card::after {
+  content: "P";
+  position: absolute;
+  right: -10px;
+  bottom: -58px;
+  z-index: 0;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-size: 196px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.035);
+  pointer-events: none;
+}
+
+.focus-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.focus-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.focus-pin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  color: rgba(239, 250, 245, 0.7);
+}
+
+.focus-pin-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e2c68e;
+  box-shadow: 0 0 0 4px rgba(226, 198, 142, 0.14), 0 0 12px rgba(226, 198, 142, 0.6);
+  animation: pulseDot 2.4s ease-in-out infinite;
+}
+
+.focus-card.is-unpaid .focus-pin-dot {
+  background: #ffb45b;
+  box-shadow: 0 0 0 4px rgba(255, 180, 91, 0.16), 0 0 12px rgba(255, 180, 91, 0.65);
+}
+
+.focus-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.focus-tool {
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(241, 251, 247, 0.82);
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), background 0.2s, border-color 0.2s;
+  touch-action: manipulation;
+}
+
+.focus-tool:active {
+  transform: scale(0.93);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.focus-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  margin-top: 14px;
+}
+
+.focus-thumb,
+.lot-thumb {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: #ffffff;
+  touch-action: manipulation;
+  transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+
+.focus-thumb {
+  width: 96px;
+  height: 96px;
+  border-radius: 20px;
+  border: 2px solid rgba(226, 198, 142, 0.7);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.focus-thumb img,
+.lot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.focus-thumb:active,
+.lot-thumb:active {
+  transform: scale(0.95);
+}
+
+.focus-thumb .thumb-letter {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #effbf7, #ffffff);
+  color: #0a5b51;
+  font-size: 34px;
+  font-weight: 850;
+}
+
+.focus-info {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.focus-name {
+  font-size: 21px;
+  font-weight: 850;
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  color: #fbfefc;
+  word-break: break-word;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+}
+
+.focus-sub {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(231, 246, 239, 0.72);
+}
+
+.focus-fee {
+  margin-top: 10px;
+}
+
+.focus-fee-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: rgba(235, 248, 242, 0.58);
+}
+
+.focus-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-top: 1px;
+  color: #f5e1b8;
+}
+
+.focus-yen {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.focus-num {
+  font-size: 36px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+  animation: feePop 0.45s var(--ease) both;
+}
+
+.focus-card.is-unpaid .focus-num {
+  color: #ffd092;
+}
+
+.focus-fee-value {
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 750;
+  color: #f7fbf8;
+}
+
+.focus-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(231, 246, 239, 0.66);
+}
+
+.focus-plate-cta {
+  margin-top: 8px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 198, 142, 0.42);
+  background: rgba(226, 198, 142, 0.13);
+  color: #f3ddb3;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), background 0.2s;
+}
+
+.focus-plate-cta:active {
+  transform: scale(0.94);
+  background: rgba(226, 198, 142, 0.22);
+}
+
+.focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.focus-pay {
+  flex: 1;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 15px;
+  background: linear-gradient(135deg, #f2d8a5 0%, #c9a35b 100%);
+  color: #09271f;
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  touch-action: manipulation;
+}
+
+.focus-pay::after {
+  content: "›";
+  margin-left: 4px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.focus-card.is-unpaid .focus-pay {
+  background: linear-gradient(135deg, #ffd18d 0%, #f1a044 100%);
+  color: #2b1502;
+}
+
+.focus-pay:active {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.2);
+}
+
+.focus-unpin {
+  height: 48px;
+  padding: 0 13px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(241, 251, 247, 0.8);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), background 0.2s;
+  touch-action: manipulation;
+}
+
+.focus-unpin:active {
+  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* ---------- 列表标题 ---------- */
+.list-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 3px 11px;
+}
+
+.list-head-copy {
+  min-width: 0;
+}
+
+.list-kicker {
+  font-size: 8.5px;
+  font-weight: 750;
+  letter-spacing: 2px;
+  color: #a08a5b;
+}
+
+.list-title {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: var(--ink);
+}
+
+.list-count {
+  flex-shrink: 0;
+  padding-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---------- 新版列表卡片 ---------- */
+.card {
+  padding: 12px 13px 10px;
+  border-radius: 22px;
+}
+
+.card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.lot-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid rgba(11, 61, 52, 0.08);
+  background: linear-gradient(145deg, #effaf6, #ffffff);
+  box-shadow: 0 4px 10px rgba(8, 45, 37, 0.07);
+}
+
+.card-unpaid .lot-thumb {
+  border-color: rgba(234, 120, 32, 0.3);
+  background: linear-gradient(145deg, #fff4e3, #ffffff);
+}
+
+.lot-thumb .thumb-letter {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 850;
+  color: #0a5b51;
+}
+
+.card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.card-title-row .lot-name {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.card-title-row .more-btn {
+  width: 30px;
+  height: 30px;
+  margin: -4px -4px 0 0;
+  flex-shrink: 0;
+}
+
+.card-fee-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.card-fee-row .badge-unpaid {
+  margin: 0;
+}
+
+.card-fee-row .fee-wrap {
+  color: #d96212;
+}
+
+.card-fee-row .fee-num {
+  font-size: 25px;
+}
+
+.card-unpaid .unpaid-meta {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(11, 61, 52, 0.06);
+}
+
+.card-footer .pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pin-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.pin-btn-active svg {
+  fill: currentColor;
+}
+
+.card-footer .pay-btn {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 9px 15px;
+  font-size: 12.5px;
+}
+
+.card-unpaid .fee-num {
+  color: #d96212;
+}
+
+/* ---------- 新动效 ---------- */
+@keyframes focusIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes feePop {
+  from { opacity: 0; transform: translateY(7px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .focus-tool:hover,
+  .focus-unpin:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  .focus-pay:hover {
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .focus-thumb:hover,
+  .lot-thumb:hover {
+    transform: translateY(-1px) scale(1.02);
+  }
+}
+
+@media (max-width: 370px) {
+  .focus-card {
+    padding: 14px;
+    border-radius: 24px;
+  }
+
+  .focus-thumb {
+    width: 82px;
+    height: 82px;
+    border-radius: 17px;
+  }
+
+  .focus-name {
+    font-size: 19px;
+  }
+
+  .focus-num {
+    font-size: 31px;
+  }
+
+  .focus-unpin {
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .card {
+    padding: 11px 11px 9px;
+  }
+
+  .card-footer .pin-btn {
+    padding: 0 9px;
+  }
+
+  .card-footer .pay-btn {
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+
+  .focus-tools {
+    gap: 4px;
+  }
+
+  .focus-tool {
+    padding: 0 8px;
+  }
+}
