@@ -11,7 +11,17 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20261231m">
+  <link rel="stylesheet" href="./style.css?v=20261231n">
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem('park_h5_theme_v1') || 'auto';
+        var hour = new Date().getHours();
+        var dark = mode === 'dark' || (mode === 'auto' && (hour >= 18 || hour < 6));
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="page">
@@ -25,6 +35,10 @@
       </div>
 
       <div class="top-actions">
+        <button type="button" id="themeBtn" class="icon-btn theme-btn" aria-label="外观设置" title="外观设置">
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg>
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
+        </button>
         <button type="button" id="refreshBtn" class="icon-btn" aria-label="刷新停车费" title="刷新停车费">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>
         </button>
@@ -99,6 +113,34 @@
       </div>
       <div id="plateList" class="plate-list"></div>
       <button type="button" id="addPlateBtn" class="btn-primary sheet-add-btn">添加其他车牌</button>
+    </div>
+  </div>
+
+  <!-- 外观模式抽屉 -->
+  <div id="themeSheetMask" class="sheet-mask hidden">
+    <div class="sheet-panel theme-sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">外观</span>
+        <button type="button" id="closeThemeSheetBtn" class="sheet-close">关闭</button>
+      </div>
+      <p class="theme-note">手动选择后优先使用，不再随时间自动切换。</p>
+      <div class="theme-options" role="radiogroup" aria-label="外观模式">
+        <button type="button" class="theme-option" data-theme-mode="auto" role="radio" aria-checked="false">
+          <span class="theme-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor" stroke="none"/></svg></span>
+          <span class="theme-option-copy"><span class="theme-option-title">自动</span><span class="theme-option-desc">18:00–06:00 自动切换深色</span></span>
+          <span class="theme-option-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="theme-option" data-theme-mode="light" role="radio" aria-checked="false">
+          <span class="theme-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg></span>
+          <span class="theme-option-copy"><span class="theme-option-title">浅色</span><span class="theme-option-desc">始终使用通透浅色毛玻璃</span></span>
+          <span class="theme-option-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="theme-option" data-theme-mode="dark" role="radio" aria-checked="false">
+          <span class="theme-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg></span>
+          <span class="theme-option-copy"><span class="theme-option-title">深色</span><span class="theme-option-desc">深邃夜色渐变，夜间不刺眼</span></span>
+          <span class="theme-option-check" aria-hidden="true"></span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -184,10 +226,10 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20261231m"></script>
-  <script src="./js/qr-batch.js?v=20261231m"></script>
-  <script src="./js/fee-client.js?v=20261231m"></script>
-  <script src="./js/app.js?v=20261231m"></script>
+  <script src="./js/core.js?v=20261231n"></script>
+  <script src="./js/qr-batch.js?v=20261231n"></script>
+  <script src="./js/fee-client.js?v=20261231n"></script>
+  <script src="./js/app.js?v=20261231n"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

@@ -9,6 +9,7 @@
   const KEY_PINNED = 'park_h5_pinned_v1';
   const KEY_INSTALL_DISMISSED = 'park_h5_install_dismissed_v1';
   const KEY_DISMISSED_SEEDS = 'park_h5_dismissed_seeds_v1';
+  const KEY_THEME = 'park_h5_theme_v1';
   let deferredInstallPrompt = null;
   const ALPHA_ROWS = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -25,12 +26,18 @@
     renderedLots: [],
     pinnedId: '',
     coverLots: [],
+    coverCards: [],
     coverIndex: 0,
     coverPos: 0,
     coverRaf: null,
+    coverDragRaf: null,
     coverVelocity: 0,
     coverDragVelocity: 0,
     coverDragged: false,
+    coverSpread: 158,
+    coverDragStepPx: 200,
+    coverFront: -1,
+    themeMode: 'auto',
     loading: false,
     refreshQueued: false,
     dataVersion: 0,
@@ -49,6 +56,67 @@
   };
 
   const $ = (id) => document.getElementById(id);
+
+  function normalizeThemeMode(mode) {
+    return mode === 'light' || mode === 'dark' ? mode : 'auto';
+  }
+
+  function loadThemeMode() {
+    return normalizeThemeMode(localStorage.getItem(KEY_THEME) || 'auto');
+  }
+
+  function isNightNow() {
+    const hour = new Date().getHours();
+    return hour >= 18 || hour < 6;
+  }
+
+  function resolveTheme(mode) {
+    if (mode === 'auto') return isNightNow() ? 'dark' : 'light';
+    return mode === 'dark' ? 'dark' : 'light';
+  }
+
+  function applyTheme() {
+    const effective = resolveTheme(state.themeMode);
+    const root = document.documentElement;
+    if (root.dataset.theme !== effective) root.dataset.theme = effective;
+    root.style.colorScheme = effective;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', effective === 'dark' ? '#070810' : '#f5f5f7');
+
+    const btn = $('themeBtn');
+    if (btn) {
+      const label = state.themeMode === 'auto'
+        ? `外观：自动（当前${effective === 'dark' ? '深色' : '浅色'}）`
+        : `外观：${state.themeMode === 'dark' ? '深色' : '浅色'}`;
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+    }
+
+    document.querySelectorAll('.theme-option').forEach((option) => {
+      const active = option.dataset.themeMode === state.themeMode;
+      option.classList.toggle('is-active', active);
+      option.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    const autoDesc = document.querySelector('[data-theme-mode="auto"] .theme-option-desc');
+    if (autoDesc) {
+      autoDesc.textContent = `18:00–06:00 自动切换 · 当前${effective === 'dark' ? '深色' : '浅色'}`;
+    }
+  }
+
+  function setThemeMode(mode) {
+    const next = normalizeThemeMode(mode);
+    state.themeMode = next;
+    try { localStorage.setItem(KEY_THEME, next); } catch {}
+    applyTheme();
+  }
+
+  function initTheme() {
+    state.themeMode = loadThemeMode();
+    applyTheme();
+    setInterval(() => {
+      if (state.themeMode === 'auto') applyTheme();
+    }, 60000);
+  }
 
   function loadDismissedSeeds() {
     try {
@@ -422,35 +490,43 @@
     return card;
   }
 
-  function coverDragStep() {
-    return Math.min(230, Math.max(180, window.innerWidth * 0.55));
+  function measureCoverflow() {
+    const narrow = window.innerWidth <= 370;
+    state.coverSpread = narrow ? 146 : 158;
+    state.coverDragStepPx = Math.min(230, Math.max(180, window.innerWidth * 0.55));
   }
 
-  function layoutCoverflow() {
-    const cf = $('coverflow');
-    if (cf && cf.scrollLeft) cf.scrollLeft = 0;
-    const cards = Array.from(document.querySelectorAll('#coverStage .cover-card'));
-    const narrow = window.innerWidth <= 370;
-    const spread = narrow ? 146 : 158;
+  // 只改 transform/opacity，避免每帧重排、重查 DOM 和重新堆叠 z-index
+  function layoutCoverflow(forceZ = false) {
+    const cards = state.coverCards;
+    if (!cards || cards.length === 0) return;
     const pos = state.coverPos;
-    cards.forEach((card) => {
-      const index = Number(card.dataset.index);
-      const d = index - pos;
+    const spread = state.coverSpread;
+    const front = Math.max(0, Math.min(cards.length - 1, Math.round(pos)));
+    if (forceZ || front !== state.coverFront) {
+      state.coverFront = front;
+      for (let i = 0; i < cards.length; i += 1) {
+        cards[i].style.zIndex = String(100 - Math.min(3, Math.abs(i - front)) * 10);
+      }
+    }
+    for (let i = 0; i < cards.length; i += 1) {
+      const card = cards[i];
+      const d = i - pos;
       const abs = Math.abs(d);
-      const sign = d < 0 ? -1 : 1;
+      if (abs > 2.4) {
+        card.style.opacity = '0';
+        continue;
+      }
       const x = d * spread;
-      const z = -Math.min(abs, 2.5) * 72;
-      const rotateY = sign * Math.min(52, abs * 44);
-      const scale = Math.max(0.7, 1 - Math.min(abs, 2.5) * 0.11);
-      const opacity = abs > 2.2 ? 0 : Math.max(0.03, 1 - Math.max(0, abs - 0.04) * 0.92);
-      card.style.transform = `translate(-50%, -50%) translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
-      card.style.opacity = String(opacity);
-      card.style.zIndex = String(Math.round(100 - abs * 10));
-    });
+      const scale = Math.max(0.7, 1 - Math.min(abs, 2.4) * 0.11);
+      const opacity = Math.max(0.03, 1 - Math.max(0, abs - 0.04) * 0.92);
+      card.style.transform = `translate3d(-50%, -50%, 0) translateX(${x.toFixed(2)}px) scale(${scale.toFixed(3)})`;
+      card.style.opacity = opacity.toFixed(3);
+    }
   }
 
   function updateCoverflowUI() {
-    const cards = Array.from(document.querySelectorAll('#coverStage .cover-card'));
+    const cards = state.coverCards.length ? state.coverCards : Array.from(document.querySelectorAll('#coverStage .cover-card'));
     cards.forEach((card) => {
       const index = Number(card.dataset.index);
       const active = index === state.coverIndex;
@@ -493,18 +569,25 @@
       return;
     }
     let pos = state.coverPos;
-    let vel = Math.max(-7, Math.min(7, Number(initialVelocity) || 0));
+    let vel = Math.max(-9, Math.min(9, Number(initialVelocity) || 0));
     let last = performance.now();
     // shortcut: fixed spring feel tuned for short carousel distances, tune stiffness/damping if card count grows much
-    const stiffness = 180;
+    const stiffness = 220;
     const damping = 25;
     const step = (now) => {
-      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+      let dt = (now - last) / 1000;
       last = now;
-      const force = -stiffness * (pos - target) - damping * vel;
-      vel += force * dt;
-      pos += vel * dt;
-      if (Math.abs(pos - target) < 0.0012 && Math.abs(vel) < 0.012) {
+      if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
+      dt = Math.min(dt, 0.05);
+      let remaining = dt;
+      while (remaining > 1e-4) {
+        const h = Math.min(remaining, 1 / 120);
+        const force = -stiffness * (pos - target) - damping * vel;
+        vel += force * h;
+        pos += vel * h;
+        remaining -= h;
+      }
+      if (Math.abs(pos - target) < 0.0008 && Math.abs(vel) < 0.008) {
         state.coverPos = target;
         state.coverVelocity = 0;
         state.coverRaf = null;
@@ -555,6 +638,10 @@
         cancelAnimationFrame(state.coverRaf);
         state.coverRaf = null;
       }
+      if (state.coverDragRaf) {
+        cancelAnimationFrame(state.coverDragRaf);
+        state.coverDragRaf = null;
+      }
       drag = {
         startX: e.clientX,
         startY: e.clientY,
@@ -564,6 +651,7 @@
         vel: 0,
         horizontal: false
       };
+      state.coverVelocity = 0;
       state.coverDragVelocity = 0;
       state.coverDragged = false;
     });
@@ -581,7 +669,7 @@
       e.preventDefault();
       const now = performance.now();
       const dt = Math.max(0.008, (now - drag.lastTime) / 1000);
-      const stepPx = coverDragStep();
+      const stepPx = state.coverDragStepPx;
       const instantVel = -(e.clientX - drag.lastX) / stepPx / dt;
       drag.vel = drag.vel * 0.72 + instantVel * 0.28;
       drag.lastX = e.clientX;
@@ -593,16 +681,26 @@
       else if (pos > max) pos = max + (pos - max) * 0.28;
       state.coverPos = pos;
       state.coverDragVelocity = drag.vel;
-      layoutCoverflow();
+      // 高频 pointermove 合并到下一帧渲染，避免一帧内多次强制样式计算
+      if (!state.coverDragRaf) {
+        state.coverDragRaf = requestAnimationFrame(() => {
+          state.coverDragRaf = null;
+          if (drag) layoutCoverflow();
+        });
+      }
     }, { passive: false });
 
     const onEnd = () => {
       if (!drag) return;
+      if (state.coverDragRaf) {
+        cancelAnimationFrame(state.coverDragRaf);
+        state.coverDragRaf = null;
+      }
       const wasHorizontal = drag.horizontal;
       const max = Math.max(0, state.coverLots.length - 1);
       let vel = drag.vel;
       if (performance.now() - drag.lastTime > 120) vel = 0;
-      vel = Math.max(-7, Math.min(7, vel));
+      vel = Math.max(-9, Math.min(9, vel));
       drag = null;
       stage.classList.remove('is-dragging');
       state.coverDragVelocity = 0;
@@ -626,7 +724,10 @@
     };
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
-    window.addEventListener('resize', () => layoutCoverflow());
+    window.addEventListener('resize', () => {
+      measureCoverflow();
+      layoutCoverflow();
+    });
 
     document.addEventListener('keydown', (e) => {
       if (!state.coverLots.length) return;
@@ -656,6 +757,8 @@
       stage.innerHTML = '';
       dots.innerHTML = '';
       state.coverLots = [];
+      state.coverCards = [];
+      state.coverFront = -1;
       $('statusBar').classList.add('hidden');
       return;
     }
@@ -669,9 +772,14 @@
       cancelAnimationFrame(state.coverRaf);
       state.coverRaf = null;
     }
+    if (state.coverDragRaf) {
+      cancelAnimationFrame(state.coverDragRaf);
+      state.coverDragRaf = null;
+    }
     state.coverIndex = active;
     state.coverPos = active;
     state.coverVelocity = 0;
+    state.coverFront = -1;
 
     stage.innerHTML = '';
     dots.innerHTML = '';
@@ -685,9 +793,11 @@
       dots.appendChild(dot);
     });
 
+    state.coverCards = Array.from(stage.querySelectorAll('.cover-card'));
+    measureCoverflow();
     coverEl.classList.remove('hidden');
     footEl.classList.remove('hidden');
-    layoutCoverflow();
+    layoutCoverflow(true);
     updateCoverflowUI();
   }
 
@@ -1088,6 +1198,23 @@
 
   function bindEvents() {
     bindCoverflowEvents();
+    $('themeBtn').addEventListener('click', () => {
+      applyTheme();
+      $('themeSheetMask').classList.remove('hidden');
+    });
+    $('closeThemeSheetBtn').addEventListener('click', () => $('themeSheetMask').classList.add('hidden'));
+    document.querySelectorAll('.theme-option').forEach((option) => {
+      option.addEventListener('click', () => {
+        const mode = normalizeThemeMode(option.dataset.themeMode);
+        setThemeMode(mode);
+        $('themeSheetMask').classList.add('hidden');
+        haptic(6);
+        const effective = resolveTheme(mode);
+        showToast(mode === 'auto'
+          ? `已切换为自动外观（当前${effective === 'dark' ? '深色' : '浅色'}）`
+          : `已切换为${mode === 'dark' ? '深色' : '浅色'}外观`);
+      });
+    });
     $('plateBtn').addEventListener('click', openPlateSheet);
     $('closePlateSheetBtn').addEventListener('click', () => $('plateSheetMask').classList.add('hidden'));
     $('addPlateBtn').addEventListener('click', () => {
@@ -1336,7 +1463,7 @@
     });
 
     // Auto-close sheets when tapping backdrop
-    ['plateSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].forEach((id) => {
+    ['plateSheetMask', 'themeSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].forEach((id) => {
       $(id).addEventListener('click', (e) => {
         if (e.target === $(id)) $(id).classList.add('hidden');
       });
@@ -1344,7 +1471,9 @@
 
     // Auto-refresh when returning from a payment H5 page in WeChat
     const onReturn = () => {
-      if (!document.hidden && state.lastQueryAt > 0 && Date.now() - state.lastQueryAt > 10000) {
+      if (document.hidden) return;
+      if (state.themeMode === 'auto') applyTheme();
+      if (state.lastQueryAt > 0 && Date.now() - state.lastQueryAt > 10000) {
         refreshFees();
       }
     };
@@ -1353,6 +1482,11 @@
 
     // 同一浏览器多窗口/桌面图标同时打开时，保持列表一致
     window.addEventListener('storage', (event) => {
+      if (event.key === KEY_THEME) {
+        state.themeMode = loadThemeMode();
+        applyTheme();
+        return;
+      }
       if (!event.key || ![KEY_LOTS, KEY_PLATES, KEY_PRIMARY, KEY_PINNED, KEY_DISMISSED_SEEDS].includes(event.key)) return;
       loadStorage();
       renderPlatePill();
@@ -1363,6 +1497,7 @@
 
   // Boot
   loadStorage();
+  initTheme();
   renderPlatePill();
   checkIncomingShare();
   bindEvents();
