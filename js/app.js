@@ -823,17 +823,16 @@
       state.refreshQueued = false;
       renderLots();
       $('statusBar').classList.add('hidden');
-      return;
+      return true;
     }
     // 先让界面反映最新本地数据，避免查费期间仍显示编辑前内容
     syncRenderedWithState();
     renderLots();
     if (state.loading) {
       state.refreshQueued = true;
-      return;
+      return true;
     }
     state.loading = true;
-    $('refreshBtn').classList.add('spinning');
 
     const statusBar = $('statusBar');
     statusBar.classList.remove('hidden');
@@ -841,6 +840,7 @@
     $('statusLeft').textContent = '正在查询停车费…';
     $('statusRight').textContent = '';
 
+    let ok = true;
     try {
       while (true) {
         state.refreshQueued = false;
@@ -872,6 +872,7 @@
         break;
       }
     } catch {
+      ok = false;
       $('statusLeft').textContent = '暂时无法查费，仍可直达官方页面';
       $('statusRight').textContent = '';
       syncRenderedWithState();
@@ -879,12 +880,12 @@
     } finally {
       state.loading = false;
       statusBar.classList.remove('loading');
-      $('refreshBtn').classList.remove('spinning');
       if (state.refreshQueued) {
         state.refreshQueued = false;
         refreshFees();
       }
     }
+    return ok;
   }
 
   function openWeChatScheme() {
@@ -1196,8 +1197,147 @@
     $('shareBanner').classList.remove('hidden');
   }
 
+  function bindPullToRefresh() {
+    const indicator = $('ptr');
+    const label = $('ptrText');
+    if (!indicator || !label) return;
+    const THRESHOLD = 62;
+    const MAX = 112;
+    const HOLD = 52;
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    let pulling = false;
+    let distance = 0;
+    let busy = false;
+
+    const setProgress = (d) => {
+      indicator.style.setProperty('--ptr-distance', `${d.toFixed(1)}px`);
+      indicator.style.setProperty('--ptr-progress', Math.min(1, d / THRESHOLD).toFixed(3));
+      indicator.style.opacity = d > 0 ? String(Math.min(1, 0.25 + (d / THRESHOLD) * 0.75)) : '0';
+    };
+    const setText = (text) => {
+      if (label.textContent !== text) label.textContent = text;
+    };
+    const snapBack = () => {
+      indicator.classList.remove('is-pulling', 'is-armed', 'is-refreshing');
+      indicator.classList.add('is-snapping');
+      setProgress(0);
+      setTimeout(() => {
+        if (busy) return;
+        indicator.classList.remove('is-snapping');
+        indicator.setAttribute('aria-hidden', 'true');
+        setText('下拉刷新停车费');
+      }, 300);
+    };
+    const finish = (ok) => {
+      setText(ok ? '停车费已更新' : '刷新失败，仍可直达缴费');
+      indicator.classList.remove('is-refreshing');
+      indicator.classList.add('is-snapping');
+      setTimeout(() => {
+        setProgress(0);
+        setTimeout(() => {
+          indicator.classList.remove('is-snapping', 'is-armed');
+          indicator.setAttribute('aria-hidden', 'true');
+          setText('下拉刷新停车费');
+          busy = false;
+        }, 280);
+      }, 560);
+    };
+    const trigger = async () => {
+      busy = true;
+      indicator.classList.remove('is-pulling', 'is-armed');
+      indicator.classList.add('is-snapping', 'is-refreshing');
+      setProgress(HOLD);
+      setText('正在刷新停车费…');
+      indicator.setAttribute('aria-hidden', 'false');
+      if (state.loading) {
+        const started = Date.now();
+        while (state.loading && Date.now() - started < 8000) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+        }
+      }
+      try {
+        const ok = await refreshFees();
+        finish(ok !== false);
+      } catch {
+        finish(false);
+      }
+    };
+
+    document.addEventListener('touchstart', (e) => {
+      if (busy || e.touches.length !== 1) return;
+      if (window.scrollY > 1) return;
+      if (document.querySelector('.sheet-mask:not(.hidden), .modal-mask:not(.hidden)')) return;
+      const target = e.target;
+      if (target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      tracking = true;
+      pulling = false;
+      distance = 0;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!tracking || busy || e.touches.length !== 1) return;
+      if (window.scrollY > 1) {
+        tracking = false;
+        return;
+      }
+      const x = e.touches[0].clientX;
+      const y = e.touches[0].clientY;
+      const dx = Math.abs(x - startX);
+      const dy = y - startY;
+      if (!pulling) {
+        if (dy > 6 && dy > dx * 1.2) {
+          pulling = true;
+          indicator.classList.remove('is-snapping');
+          indicator.classList.add('is-pulling');
+          indicator.setAttribute('aria-hidden', 'false');
+        } else if (dx > 8) {
+          tracking = false;
+          return;
+        } else {
+          return;
+        }
+      }
+      if (dy <= 0) {
+        distance = 0;
+        indicator.classList.remove('is-armed');
+        setText('下拉刷新停车费');
+        setProgress(0);
+        return;
+      }
+      e.preventDefault();
+      distance = Math.min(MAX, dy * 0.55);
+      const armed = distance >= THRESHOLD;
+      indicator.classList.toggle('is-armed', armed);
+      setText(armed ? '松开刷新停车费' : '下拉刷新停车费');
+      setProgress(distance);
+    }, { passive: false });
+
+    document.addEventListener('touchend', () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!pulling) return;
+      pulling = false;
+      if (distance >= THRESHOLD) trigger();
+      else snapBack();
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', () => {
+      if (!tracking) return;
+      tracking = false;
+      if (pulling) {
+        pulling = false;
+        snapBack();
+      }
+    }, { passive: true });
+  }
+
   function bindEvents() {
     bindCoverflowEvents();
+    bindPullToRefresh();
     $('themeBtn').addEventListener('click', () => {
       applyTheme();
       $('themeSheetMask').classList.remove('hidden');
@@ -1237,7 +1377,6 @@
       refreshFees();
     });
 
-    $('refreshBtn').addEventListener('click', refreshFees);
     $('addBtn').addEventListener('click', openAddSheet);
     $('emptyAlbumBtn').addEventListener('click', () => {
       openAddSheet();
