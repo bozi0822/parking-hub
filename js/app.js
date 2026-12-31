@@ -204,9 +204,24 @@
     if (deferredInstallPrompt || isIos) $('installBar').classList.remove('hidden');
   }
 
-  function haptic(ms = 6) {
+  const HAPTIC_PATTERNS = {
+    selection: 5,
+    light: 8,
+    medium: 14,
+    success: [10, 22, 24],
+    warning: [16, 30, 16],
+    error: [24, 38, 24, 38, 24],
+    refresh: [8, 18, 8]
+  };
+  let lastHapticAt = -Infinity;
+
+  function haptic(kind = 'light') {
+    const pattern = typeof kind === 'number' ? kind : (HAPTIC_PATTERNS[kind] || HAPTIC_PATTERNS.light);
+    const now = performance.now();
+    if (now - lastHapticAt < 40) return;
+    lastHapticAt = now;
     if (!navigator.vibrate) return;
-    try { navigator.vibrate(ms); } catch {}
+    try { navigator.vibrate(pattern); } catch {}
   }
 
   function attachRipple(el) {
@@ -223,8 +238,16 @@
     });
   }
 
+  function hapticForToast(msg) {
+    const text = String(msg || '');
+    if (/失败|无法|未|请先|请填|请输入|没有|先添加/.test(text)) return 'warning';
+    if (/已|完成|成功/.test(text)) return 'success';
+    return 'light';
+  }
+
   let toastTimer = null;
   function showToast(msg, duration = 2200) {
+    haptic(hapticForToast(msg));
     const el = $('toast');
     el.classList.add('hidden');
     el.textContent = msg;
@@ -350,7 +373,7 @@
     }
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      haptic(5);
+      haptic('selection');
       openFallback(lot, lot.provider);
     });
     return btn;
@@ -401,7 +424,7 @@
       plateBtn.type = 'button';
       plateBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        haptic(5);
+        haptic('selection');
         openPlateSheet();
       });
       box.appendChild(plateBtn);
@@ -460,7 +483,7 @@
     payBtn.type = 'button';
     payBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      haptic(8);
+      haptic('medium');
       openLotPay(lot);
     });
     const tools = createEl('div', 'cover-tools');
@@ -470,7 +493,7 @@
     qrBtn.setAttribute('aria-label', `查看${lot.name}缴费码`);
     qrBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      haptic(5);
+      haptic('selection');
       openFallback(lot, lot.provider);
     });
     const editBtn = createEl('button', 'cover-tool');
@@ -479,6 +502,7 @@
     editBtn.setAttribute('aria-label', `编辑${lot.name}`);
     editBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      haptic('selection');
       openEditLot(lot);
     });
     tools.appendChild(qrBtn);
@@ -615,7 +639,7 @@
       state.coverIndex = target;
       state.pinnedId = lots[target]._id;
       savePinned(false);
-      haptic(8);
+      haptic('medium');
       updateCoverflowUI();
     }
     animateCoverTo(target, 0);
@@ -649,7 +673,8 @@
         lastX: e.clientX,
         lastTime: performance.now(),
         vel: 0,
-        horizontal: false
+        horizontal: false,
+        lastTick: Math.round(state.coverPos)
       };
       state.coverVelocity = 0;
       state.coverDragVelocity = 0;
@@ -665,6 +690,7 @@
         drag.horizontal = true;
         state.coverDragged = true;
         stage.classList.add('is-dragging');
+        haptic('light');
       }
       e.preventDefault();
       const now = performance.now();
@@ -681,6 +707,11 @@
       else if (pos > max) pos = max + (pos - max) * 0.28;
       state.coverPos = pos;
       state.coverDragVelocity = drag.vel;
+      const tick = Math.round(pos);
+      if (tick !== drag.lastTick && tick >= 0 && tick <= max) {
+        drag.lastTick = tick;
+        haptic('selection');
+      }
       // 高频 pointermove 合并到下一帧渲染，避免一帧内多次强制样式计算
       if (!state.coverDragRaf) {
         state.coverDragRaf = requestAnimationFrame(() => {
@@ -715,7 +746,7 @@
         state.coverIndex = target;
         state.pinnedId = state.coverLots[target]._id;
         savePinned(false);
-        haptic(8);
+        haptic('medium');
         updateCoverflowUI();
       }
       animateCoverTo(target, vel);
@@ -987,6 +1018,7 @@
       del.type = 'button';
       del.addEventListener('click', (e) => {
         e.stopPropagation();
+        haptic('warning');
         state.plates = state.plates.filter((x) => x !== p);
         if (state.primaryPlate === p) state.primaryPlate = state.plates[0] || '';
         savePlates();
@@ -998,6 +1030,7 @@
       right.appendChild(del);
       item.appendChild(right);
       item.addEventListener('click', () => {
+        haptic('selection');
         state.primaryPlate = p;
         savePlates();
         renderPlatePill();
@@ -1018,6 +1051,7 @@
       if (ch) slot.textContent = ch;
       else if (i === 7) slot.appendChild(createEl('span', 'pk-nev-hint', '新能源'));
       slot.addEventListener('click', () => {
+        haptic('selection');
         state.kbProvinceMode = i === 0;
         renderKeyboard();
       });
@@ -1035,6 +1069,7 @@
         const b = createEl('button', 'pk-key', prov);
         b.type = 'button';
         b.addEventListener('click', () => {
+          haptic('selection');
           state.kbPlate = prov + state.kbPlate.slice(1);
           state.kbProvinceMode = false;
           renderKeyboard();
@@ -1052,6 +1087,7 @@
           b.type = 'button';
           b.addEventListener('click', () => {
             if (disabled || state.kbPlate.length >= 8) return;
+            haptic('selection');
             state.kbPlate += ch;
             renderKeyboard();
           });
@@ -1066,6 +1102,7 @@
         b.type = 'button';
         b.addEventListener('click', () => {
           if (disabled) return;
+          haptic('selection');
           state.kbPlate += ch;
           renderKeyboard();
         });
@@ -1075,6 +1112,7 @@
       del.type = 'button';
       del.addEventListener('click', () => {
         if (!state.kbPlate) return;
+        haptic('selection');
         state.kbPlate = state.kbPlate.slice(0, -1);
         state.kbProvinceMode = state.kbPlate.length === 0;
         renderKeyboard();
@@ -1154,6 +1192,7 @@
       const rm = createEl('button', 'plate-del', '移除');
       rm.type = 'button';
       rm.addEventListener('click', () => {
+        haptic('selection');
         state.pendingBatch.splice(idx, 1);
         renderPendingBatch();
       });
@@ -1210,6 +1249,7 @@
     let pulling = false;
     let distance = 0;
     let busy = false;
+    let lastArmed = false;
 
     const setProgress = (d) => {
       indicator.style.setProperty('--ptr-distance', `${d.toFixed(1)}px`);
@@ -1220,6 +1260,7 @@
       if (label.textContent !== text) label.textContent = text;
     };
     const snapBack = () => {
+      haptic('selection');
       indicator.classList.remove('is-pulling', 'is-armed', 'is-refreshing');
       indicator.classList.add('is-snapping');
       setProgress(0);
@@ -1231,6 +1272,7 @@
       }, 300);
     };
     const finish = (ok) => {
+      haptic(ok ? 'success' : 'error');
       setText(ok ? '停车费已更新' : '刷新失败，仍可直达缴费');
       indicator.classList.remove('is-refreshing');
       indicator.classList.add('is-snapping');
@@ -1246,6 +1288,8 @@
     };
     const trigger = async () => {
       busy = true;
+      lastArmed = false;
+      haptic('refresh');
       indicator.classList.remove('is-pulling', 'is-armed');
       indicator.classList.add('is-snapping', 'is-refreshing');
       setProgress(HOLD);
@@ -1276,6 +1320,7 @@
       tracking = true;
       pulling = false;
       distance = 0;
+      lastArmed = false;
     }, { passive: true });
 
     document.addEventListener('touchmove', (e) => {
@@ -1303,6 +1348,7 @@
       }
       if (dy <= 0) {
         distance = 0;
+        lastArmed = false;
         indicator.classList.remove('is-armed');
         setText('下拉刷新停车费');
         setProgress(0);
@@ -1311,6 +1357,8 @@
       e.preventDefault();
       distance = Math.min(MAX, dy * 0.55);
       const armed = distance >= THRESHOLD;
+      if (armed && !lastArmed) haptic('medium');
+      lastArmed = armed;
       indicator.classList.toggle('is-armed', armed);
       setText(armed ? '松开刷新停车费' : '下拉刷新停车费');
       setProgress(distance);
@@ -1335,7 +1383,27 @@
     }, { passive: true });
   }
 
+  function bindHaptics() {
+    const selector = 'button, a[href], label.album-drop, [role="button"], [role="radio"], .theme-option, .plate-item, .pk-slot, .sheet-mask, .modal-mask, input:not([type="file"]), textarea, select';
+    // 捕获阶段先记录时间，再由具体操作决定震动强度；事件结束后兜底触发轻震
+    document.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      const target = e.target;
+      if (!target || !target.closest) return;
+      const hit = target.closest(selector);
+      if (!hit) return;
+      if (hit.disabled || hit.getAttribute('aria-disabled') === 'true' || hit.classList.contains('pk-key-disabled')) return;
+      if ((hit.classList.contains('sheet-mask') || hit.classList.contains('modal-mask')) && target !== hit) return;
+      const stamp = performance.now();
+      setTimeout(() => {
+        if (lastHapticAt > stamp) return;
+        haptic('light');
+      }, 0);
+    }, true);
+  }
+
   function bindEvents() {
+    bindHaptics();
     bindCoverflowEvents();
     bindPullToRefresh();
     $('themeBtn').addEventListener('click', () => {
@@ -1348,7 +1416,6 @@
         const mode = normalizeThemeMode(option.dataset.themeMode);
         setThemeMode(mode);
         $('themeSheetMask').classList.add('hidden');
-        haptic(6);
         const effective = resolveTheme(mode);
         showToast(mode === 'auto'
           ? `已切换为自动外观（当前${effective === 'dark' ? '深色' : '浅色'}）`
@@ -1374,6 +1441,7 @@
       savePlates();
       renderPlatePill();
       $('kbMask').classList.add('hidden');
+      haptic('success');
       refreshFees();
     });
 
