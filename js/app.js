@@ -56,6 +56,10 @@
     fallbackLot: null,
     fallbackMode: '',
     formLocation: null,
+    formLocationLabel: '',
+    formLocationSource: '',
+    formLocationAccuracy: null,
+    formLocationRequest: 0,
     formMeta: {},
     formProvider: 'generic',
     formCapabilities: { autoQuery: false, authRequired: false },
@@ -462,7 +466,7 @@
     card.dataset.index = String(index);
     card.dataset.id = lot._id;
     card.tabIndex = isActive ? -1 : 0;
-    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场` : `切换到${lot.name}`);
+    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场，点击打开缴费` : `切换到${lot.name}`);
     if (!isActive) card.setAttribute('role', 'button');
     card.addEventListener('click', (e) => {
       if (state.coverDragged) return;
@@ -472,7 +476,9 @@
         selectCover(Number(card.dataset.index));
         return;
       }
-      // The active card itself is not a payment action; use its explicit button.
+      // The card and the explicit payment button use exactly the same action.
+      haptic('medium');
+      openLotPay(lot);
     });
     card.addEventListener('keydown', (e) => {
       if (e.target !== card) return;
@@ -497,7 +503,7 @@
     const pinTag = createEl('div', 'cover-pin-tag', isActive ? '当前停车场' : '点击切换');
     info.appendChild(pinTag);
     info.appendChild(createEl('div', 'cover-name', lot.name));
-    info.appendChild(createEl('div', 'cover-sub', lot.address || '停车场缴费入口'));
+    info.appendChild(createEl('div', 'cover-sub', lot.address || lot.locationLabel || '停车场缴费入口'));
     info.appendChild(buildCoverStatus(lot));
     body.appendChild(info);
     sleeve.appendChild(body);
@@ -593,7 +599,7 @@
       card.setAttribute('aria-hidden', visible ? 'false' : 'true');
       card.querySelectorAll('button').forEach((btn) => { btn.tabIndex = active ? 0 : -1; btn.disabled = !active; });
       card.tabIndex = !active && visible ? 0 : -1;
-      card.setAttribute('aria-label', active ? `${state.coverLots[index].name}，当前停车场` : `切换到${state.coverLots[index].name}`);
+      card.setAttribute('aria-label', active ? `${state.coverLots[index].name}，当前停车场，点击打开缴费` : `切换到${state.coverLots[index].name}`);
       if (active) {
         card.removeAttribute('role');
         card.setAttribute('aria-current', 'true');
@@ -618,6 +624,14 @@
       }
     }
     $('lotSelect').selectedIndex = state.coverIndex;
+    const currentLot = state.coverLots[state.coverIndex];
+    $('lotPickerLabel').textContent = currentLot?.name || '选择停车场';
+    $('lotPickerBtn').setAttribute('aria-label', currentLot ? `选择停车场，当前：${currentLot.name}` : '选择停车场');
+    Array.from($('lotMenu').querySelectorAll('.lot-option')).forEach((option, index) => {
+      const active = index === state.coverIndex;
+      option.classList.toggle('is-selected', active);
+      option.setAttribute('aria-selected', String(active));
+    });
     const count = $('coverCount');
     if (count) count.textContent = `${state.coverIndex + 1} / ${state.coverLots.length}`;
     const prev = $('coverPrev');
@@ -693,6 +707,88 @@
     animateCoverTo(target, 0);
   }
 
+  // Native mobile select popups cannot fully match the application's themes.
+  // The visually themed listbox uses the same selection path as the carousel.
+  function lotMenuIsOpen() { return !$('lotMenu').classList.contains('hidden'); }
+
+  function fitLotMenu() {
+    const trigger = $('lotPickerBtn');
+    const menu = $('lotMenu');
+    const rect = trigger.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport ? viewport.offsetTop : 0;
+    const bottom = top + (viewport ? viewport.height : window.innerHeight);
+    const below = Math.max(0, bottom - rect.bottom - 16);
+    const above = Math.max(0, rect.top - top - 16);
+    const upward = below < Math.min(220, menu.scrollHeight + 8) && above > below;
+    menu.classList.toggle('opens-up', upward);
+    menu.style.setProperty('--lot-menu-height', `${Math.max(64, Math.min(356, upward ? above : below))}px`);
+  }
+
+  function focusLotOption(index) {
+    const menu = $('lotMenu');
+    const options = Array.from(menu.querySelectorAll('.lot-option'));
+    if (!options.length) return;
+    const option = options[Math.max(0, Math.min(options.length - 1, index))];
+    option.focus({ preventScroll: true });
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
+  }
+
+  function closeLotMenu(restoreFocus = false) {
+    const menu = $('lotMenu');
+    const button = $('lotPickerBtn');
+    if (restoreFocus && lotMenuIsOpen()) button.focus({ preventScroll: true });
+    menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
+    menu.classList.add('hidden');
+    button.setAttribute('aria-expanded', 'false');
+  }
+
+  function openLotMenu() {
+    if (!state.coverLots.length) return;
+    state.userSelected = true;
+    const menu = $('lotMenu');
+    menu.inert = false;
+    menu.setAttribute('aria-hidden', 'false');
+    menu.classList.remove('hidden');
+    $('lotPickerBtn').setAttribute('aria-expanded', 'true');
+    fitLotMenu();
+    focusLotOption(state.coverIndex);
+  }
+
+  function bindLotMenu() {
+    const button = $('lotPickerBtn');
+    const menu = $('lotMenu');
+    button.addEventListener('click', () => lotMenuIsOpen() ? closeLotMenu(true) : openLotMenu());
+    button.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault(); event.stopPropagation(); openLotMenu();
+      }
+    });
+    menu.addEventListener('keydown', event => {
+      const options = Array.from(menu.querySelectorAll('.lot-option'));
+      const index = options.indexOf(document.activeElement);
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLotMenu(true); }
+      else if (event.key === 'Tab') { closeLotMenu(true); }
+      else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault(); event.stopPropagation();
+        focusLotOption(event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : index + (event.key === 'ArrowDown' ? 1 : -1));
+      } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey) {
+        const key = event.key.toLocaleLowerCase();
+        const match = options.findIndex(option => option.textContent.trim().toLocaleLowerCase().startsWith(key));
+        if (match >= 0) { event.preventDefault(); event.stopPropagation(); focusLotOption(match); }
+      }
+    });
+    document.addEventListener('pointerdown', event => {
+      const outside = lotMenuIsOpen() && !event.target.closest?.('.lot-select-wrap');
+      state.dismissMenuTap = Boolean(outside && event.target.closest?.('#coverStage'));
+      if (outside) closeLotMenu(false);
+    }, true);
+    window.addEventListener('resize', () => { if (lotMenuIsOpen()) fitLotMenu(); });
+    window.visualViewport?.addEventListener('resize', () => { if (lotMenuIsOpen()) fitLotMenu(); });
+  }
+
   function bindCoverflowEvents() {
     const stage = $('coverStage');
     let drag = null;
@@ -707,7 +803,7 @@
 
     // Allow swiping from the QR thumbnail and buttons too, but suppress their click after a drag.
     stage.addEventListener('click', (e) => {
-      if (state.coverDragged) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (state.coverDragged || state.dismissMenuTap) { state.dismissMenuTap = false; e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
     let dragReset = null;
     stage.addEventListener('pointerdown', (e) => {
@@ -827,6 +923,7 @@
       if (!state.coverLots.length) return;
       if (document.querySelector('.sheet-mask:not(.hidden), .modal-mask:not(.hidden)')) return;
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.target?.closest?.('#lotPicker')) return;
       const dotFocused = e.target?.classList?.contains('cover-dot');
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -850,7 +947,10 @@
     const footEl = $('footHint');
     const picker = $('lotPicker');
     const select = $('lotSelect');
+    const menu = $('lotMenu');
+    if (lotMenuIsOpen()) closeLotMenu(menu.contains(document.activeElement));
     select.innerHTML = '';
+    menu.innerHTML = '';
     $('statusLeft').textContent = `${state.lots.length} 个停车场`;
     const smart = $('smartBtn');
     const smartLabel = state.smartEnabled ? '关闭智能置顶' : '开启智能置顶';
@@ -896,6 +996,17 @@
       const option = createEl('option', '', lot.name);
       option.value = lot._id;
       select.appendChild(option);
+      const choice = createEl('button', 'lot-option');
+      choice.type = 'button';
+      choice.setAttribute('role', 'option');
+      choice.setAttribute('aria-selected', 'false');
+      choice.tabIndex = -1;
+      choice.appendChild(createEl('span', 'lot-option-name', lot.name));
+      const mark = createEl('span', 'lot-option-check');
+      mark.setAttribute('aria-hidden', 'true');
+      choice.appendChild(mark);
+      choice.addEventListener('click', () => { selectCover(index); closeLotMenu(true); });
+      menu.appendChild(choice);
       stage.appendChild(buildCoverCard(lot, index, lots.length));
       const dot = createEl('button', 'cover-dot');
       dot.type = 'button';
@@ -932,13 +1043,13 @@
       showToast('已恢复原顺序');
       return;
     }
-    if (!navigator.geolocation) {
-      showToast('当前浏览器不支持定位');
-      return;
-    }
     if (!state.smartEnabled && !state.lots.some((lot) => lot.location)) {
       const active = state.coverLots[state.coverIndex];
-      if (active) { openEditLot(active); showToast('先为当前停车场记录位置'); }
+      if (active) { openEditLot(active); toggleManualLocation(true); showToast('先为当前停车场设置位置'); }
+      return;
+    }
+    if (!navigator.geolocation) {
+      showToast('当前浏览器不支持定位');
       return;
     }
     const revision = state.selectionRevision;
@@ -1262,8 +1373,13 @@
 
   // Add / Batch / Edit Sheet
   let formBaseline = '';
+  let manualLocBaseline = '';
+  function manualLocationDraft() {
+    return JSON.stringify([$('locAddress').value.trim(), $('locCoord').value.trim(), $('locSystem').value, $('locOrder').value]);
+  }
+  function manualLocationDirty() { return manualLocationDraft() !== manualLocBaseline; }
   function formSnapshot() {
-    return JSON.stringify([$('inputName').value.trim(), $('inputUrl').value.trim(), state.formLocation || null]);
+    return JSON.stringify([$('inputName').value.trim(), $('inputUrl').value.trim(), state.formLocation || null, state.formLocationLabel, state.formLocationSource, state.formLocationAccuracy, manualLocationDirty() ? manualLocationDraft() : null]);
   }
   function formIsDirty() {
     return state.batchBusy || state.pendingBatch.length > 0 || formSnapshot() !== formBaseline;
@@ -1290,6 +1406,84 @@
     input.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     showToast(message);
   }
+
+  function toggleManualLocation(open) {
+    $('manualLocPanel').classList.toggle('hidden', !open);
+    $('manualLocBtn').setAttribute('aria-expanded', String(open));
+    if (open) $('manualLocPanel').scrollIntoView({ block: 'nearest', behavior: 'auto' });
+  }
+
+  function renderFormLocation() {
+    const loc = state.formLocation;
+    const valid = core.isValidCoord(loc);
+    const label = state.formLocationLabel;
+    const accuracy = state.formLocationSource === 'gps' && Number.isFinite(state.formLocationAccuracy) ? ` · 精度约 ${Math.round(state.formLocationAccuracy)}m` : '';
+    $('locText').textContent = valid ? `已设置${label ? '：' + label : '位置'}${accuracy}` : label ? `已记录地址：${label} · 待补坐标` : '尚未设置位置';
+    $('clearLocBtn').classList.toggle('hidden', !valid && !label);
+    const preview = $('locPreviewLink');
+    preview.classList.toggle('hidden', !valid);
+    if (valid) {
+      const point = core.wgsToGcj(loc.latitude, loc.longitude);
+      const marker = new URL('https://uri.amap.com/marker');
+      marker.searchParams.set('position', `${point.longitude.toFixed(6)},${point.latitude.toFixed(6)}`);
+      marker.searchParams.set('name', label || $('inputName').value.trim() || '停车场');
+      marker.searchParams.set('src', 'parking-hub');
+      marker.searchParams.set('callnative', '0');
+      preview.href = marker.href;
+    } else preview.removeAttribute('href');
+  }
+
+  function resetManualLocation(lot = null) {
+    state.formLocationRequest++;
+    state.formLocation = core.isValidCoord(lot?.location) ? { latitude:lot.location.latitude, longitude:lot.location.longitude } : null;
+    state.formLocationLabel = String(lot?.locationLabel || '').slice(0,160);
+    state.formLocationSource = lot?.locationSource || (state.formLocation ? 'gps' : state.formLocationLabel ? 'address' : '');
+    state.formLocationAccuracy = Number.isFinite(lot?.locationAccuracy) ? lot.locationAccuracy : null;
+    $('locAddress').value = state.formLocationLabel;
+    $('locCoord').value = state.formLocation ? `${state.formLocation.longitude.toFixed(7)},${state.formLocation.latitude.toFixed(7)}` : '';
+    $('locSystem').value = state.formLocation ? 'wgs84' : 'auto';
+    $('locOrder').value = 'lnglat';
+    $('locCoord').removeAttribute('aria-invalid');
+    $('manualLocHint').classList.remove('field-error');
+    $('manualLocHint').textContent = '纯数字坐标请选择对应地图来源；完整链接可自动识别。';
+    $('recordLocBtn').disabled = false;
+    $('recordLocBtn').removeAttribute('aria-busy');
+    manualLocBaseline = manualLocationDraft();
+    toggleManualLocation(false);
+    renderFormLocation();
+  }
+
+  function applyManualLocation(quiet = false) {
+    const label = $('locAddress').value.trim();
+    const raw = $('locCoord').value.trim();
+    const hint = $('manualLocHint');
+    function fail(message) {
+      toggleManualLocation(true);
+      hint.textContent = message;
+      hint.classList.add('field-error');
+      $('locCoord').setAttribute('aria-invalid','true');
+      $('locCoord').focus({ preventScroll:true });
+      showToast(message,3200);
+      return false;
+    }
+    if (!raw && !label) return fail('请输入停车场地址、坐标或地图链接');
+    const result = raw ? core.parseMapLocation(raw, $('locSystem').value, $('locOrder').value) : null;
+    if (result && !result.ok) return fail(result.error);
+    state.formLocationRequest++;
+    $('recordLocBtn').disabled = false;
+    $('recordLocBtn').removeAttribute('aria-busy');
+    state.formLocation = result?.location || null;
+    state.formLocationLabel = label;
+    state.formLocationSource = result ? 'manual' : 'address';
+    state.formLocationAccuracy = null;
+    $('locCoord').removeAttribute('aria-invalid');
+    hint.classList.remove('field-error');
+    hint.textContent = result ? (result.warning || `已确认：${result.location.longitude.toFixed(6)}, ${result.location.latitude.toFixed(6)}（WGS84）`) : '已记录地址；补充坐标后才能参与附近排序。';
+    manualLocBaseline = manualLocationDraft();
+    renderFormLocation();
+    if (!quiet) haptic(result?.warning ? 'warning' : 'success');
+    return true;
+  }
   function openAddSheet() {
     dismissToast();
     state.formSession++;
@@ -1298,7 +1492,6 @@
     $('albumInput').value = '';
     $('batchProgress').classList.add('hidden');
     state.editingLotId = null;
-    state.formLocation = null;
     state.formMeta = {};
     state.formProvider = 'generic';
     state.formCapabilities = { autoQuery: false, authRequired: false };
@@ -1311,9 +1504,7 @@
     $('inputName').value = '';
     $('inputUrl').value = '';
     $('providerHint').textContent = '通用缴费码 · 一键直达';
-    $('locText').textContent = '尚未记录位置';
-    $('recordLocBtn').disabled = false;
-    $('clearLocBtn').classList.add('hidden');
+    resetManualLocation();
     $('saveSingleBtn').textContent = '保存停车场';
     resetFieldErrors();
     formBaseline = formSnapshot();
@@ -1327,7 +1518,6 @@
     state.batchBusy = false;
     state.pendingBatch = [];
     state.editingLotId = lot._id;
-    state.formLocation = lot.location || null;
     state.formMeta = Object.assign({}, lot.meta || {});
     state.formProvider = lot.provider || 'generic';
     state.formCapabilities = Object.assign({ autoQuery: false, authRequired: false }, lot.capabilities || {});
@@ -1340,9 +1530,7 @@
     $('providerHint').textContent = lot.provider === 'wx_minicode'
       ? '微信小程序码 · 微信扫码或复制名称打开'
       : core.inferProviderFromUrl(lot.qrContent || '').providerLabel;
-    $('locText').textContent = lot.location ? '已记录位置' : '尚未记录位置';
-    $('recordLocBtn').disabled = false;
-    $('clearLocBtn').classList.toggle('hidden', !lot.location);
+    resetManualLocation(lot);
     $('saveSingleBtn').textContent = '保存修改';
     resetFieldErrors();
     formBaseline = formSnapshot();
@@ -1486,6 +1674,7 @@
   function bindEvents() {
     bindHaptics();
     bindCoverflowEvents();
+    bindLotMenu();
     $('nearbyBtn').addEventListener('click', sortNearby);
     $('smartBtn').addEventListener('click', () => {
       state.smartEnabled = !state.smartEnabled;
@@ -1699,35 +1888,80 @@
       if (!$('inputName').value.trim() && parsed.name) $('inputName').value = parsed.name;
     });
     $('clearLocBtn').addEventListener('click', () => {
-      state.formLocation = null;
-      $('locText').textContent = '尚未记录位置';
-      $('clearLocBtn').classList.add('hidden');
+      resetManualLocation();
+      showToast('已清除停车场位置');
+    });
+
+    $('manualLocBtn').addEventListener('click', () => toggleManualLocation($('manualLocPanel').classList.contains('hidden')));
+    $('applyLocBtn').addEventListener('click', () => applyManualLocation());
+    $('locCoord').addEventListener('input', () => {
+      if (/https?:\/\/|^geo:/i.test($('locCoord').value)) $('locSystem').value = 'auto';
+      $('locCoord').removeAttribute('aria-invalid');
+      $('manualLocHint').classList.remove('field-error');
+      $('manualLocHint').textContent = '确认前请检查坐标来源；完整地图链接可选择自动识别。';
+      $('locPreviewLink').classList.add('hidden');
+    });
+    $('locAddress').addEventListener('input', () => { if (manualLocationDirty()) $('locPreviewLink').classList.add('hidden'); });
+    ['locSystem', 'locOrder'].forEach(id => $(id).addEventListener('change', () => { if (manualLocationDirty()) $('locPreviewLink').classList.add('hidden'); }));
+    $('locSearchLink').addEventListener('click', () => {
+      const address = $('locAddress').value.trim() || $('inputName').value.trim() || '停车场';
+      const url = new URL('https://uri.amap.com/search');
+      url.searchParams.set('keyword', address);
+      url.searchParams.set('view', 'map');
+      url.searchParams.set('src', 'parking-hub');
+      url.searchParams.set('callnative', '0');
+      $('locSearchLink').href = url.href;
+    });
+    $('pasteLocBtn').addEventListener('click', async () => {
+      const session = state.formSession;
+      try {
+        if (!navigator.clipboard?.readText) throw new Error('clipboard unavailable');
+        const pasted = await navigator.clipboard.readText();
+        if (session !== state.formSession) return;
+        if (!pasted.trim()) { showToast('剪贴板没有可用内容'); return; }
+        $('locCoord').value = pasted.trim().slice(0, 4000);
+        if (/https?:\/\/|^geo:/i.test(pasted)) $('locSystem').value = 'auto';
+        $('locCoord').dispatchEvent(new Event('input', { bubbles: true }));
+        showToast('已粘贴，请确认位置');
+      } catch { if (session === state.formSession) { $('locCoord').focus(); showToast('无法读取剪贴板，请在输入框长按粘贴'); } }
     });
 
     $('recordLocBtn').addEventListener('click', () => {
       if (!navigator.geolocation) {
-        showToast('当前浏览器无法获取位置');
+        toggleManualLocation(true);
+        showToast('当前浏览器无法获取位置，可异地设置');
         return;
       }
       const session = state.formSession;
+      const request = ++state.formLocationRequest;
       $('recordLocBtn').disabled = true;
+      $('recordLocBtn').setAttribute('aria-busy', 'true');
       $('locText').textContent = '正在定位…';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          if (session !== state.formSession) return;
+          if (session !== state.formSession || request !== state.formLocationRequest) return;
+          if (manualLocationDirty() && !window.confirm('手动输入的位置尚未确认，用当前位置替换？')) { $('recordLocBtn').disabled = false; $('recordLocBtn').removeAttribute('aria-busy'); renderFormLocation(); return; }
           $('recordLocBtn').disabled = false;
-          $('clearLocBtn').classList.remove('hidden');
+          $('recordLocBtn').removeAttribute('aria-busy');
           state.formLocation = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-          $('locText').textContent = '已记录当前位置';
-          showToast('已记录当前位置');
+          state.formLocationSource = 'gps';
+          state.formLocationAccuracy = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null;
+          $('locAddress').value = state.formLocationLabel;
+          $('locCoord').value = `${state.formLocation.longitude.toFixed(7)},${state.formLocation.latitude.toFixed(7)}`;
+          $('locSystem').value = 'wgs84'; $('locOrder').value = 'lnglat';
+          manualLocBaseline = manualLocationDraft();
+          renderFormLocation();
+          showToast(state.formLocationAccuracy > 150 ? '已记录当前位置，定位精度较低，可异地核对' : '已记录当前位置');
         },
         () => {
-          if (session !== state.formSession) return;
+          if (session !== state.formSession || request !== state.formLocationRequest) return;
           $('recordLocBtn').disabled = false;
-          $('locText').textContent = state.formLocation ? '已记录位置' : '尚未记录位置';
-          showToast('无法获取定位，可稍后重试');
+          $('recordLocBtn').removeAttribute('aria-busy');
+          renderFormLocation();
+          toggleManualLocation(true);
+          showToast('无法获取定位，可通过地址或坐标异地设置');
         },
-        { timeout: 6000 }
+        { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
       );
     });
 
@@ -1740,6 +1974,7 @@
       if (state.editingLotId && !original) { showToast('该停车场已在其他窗口删除，请关闭后重新添加'); return; }
       if ((rawUrl && !qrContent) || (!qrContent && (!original || !original.fallbackImage))) { fieldError('inputUrl', '请填写有效的缴费链接或小程序链接'); return; }
       if (qrContent && state.lots.some((lot) => lot._id !== state.editingLotId && core.sanitizeLotTarget(lot.qrContent) === qrContent)) { fieldError('inputUrl', '该缴费链接已经添加'); return; }
+      if (manualLocationDirty() && !applyManualLocation(true)) return;
       if ((state.pendingBatch.length || state.batchBusy) && !window.confirm('还有未添加的相册停车码，是否保存当前手动填写的停车场并放弃相册内容？')) return;
       const parsed = core.inferProviderFromUrl(qrContent);
       if (qrContent && (!original || qrContent !== core.sanitizeLotTarget(original.qrContent))) {
@@ -1765,6 +2000,9 @@
             meta: state.formMeta,
             capabilities: state.formCapabilities,
             location: state.formLocation,
+            locationLabel: state.formLocationLabel,
+            locationSource: state.formLocationSource,
+            locationAccuracy: state.formLocationAccuracy,
             updatedAt: Date.now()
           });
           if (!commitLots(next)) return;
@@ -1777,7 +2015,10 @@
           provider: state.formProvider,
           meta: state.formMeta,
           capabilities: state.formCapabilities,
-          location: state.formLocation
+          location: state.formLocation,
+          locationLabel: state.formLocationLabel,
+          locationSource: state.formLocationSource,
+          locationAccuracy: state.formLocationAccuracy
         }]);
         if (!result.ok) return;
         selectSavedLot(result.firstId);
@@ -1877,6 +2118,7 @@
       if (activeDialog === next) return;
       if (activeDialog && activeDialog.id === 'addSheetMask') state.formSession++;
       if (!activeDialog && next) returnFocus = document.activeElement;
+      if (next && lotMenuIsOpen()) closeLotMenu(false);
       activeDialog = next;
       document.body.classList.toggle('dialog-open', Boolean(next));
       document.querySelector('.page').inert = Boolean(next);

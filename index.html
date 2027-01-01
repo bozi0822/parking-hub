@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20270101d">
+  <link rel="stylesheet" href="./style.css?v=20270101e">
   <script>
     (function () {
       try {
@@ -78,10 +78,13 @@
 
     <!-- 停车场快捷选择 -->
     <div id="lotPicker" class="lot-picker hidden">
-      <label for="lotSelect" class="sr-only">快速选择停车场</label>
       <div class="lot-select-wrap">
-        <select id="lotSelect" aria-label="快速选择停车场"></select>
-        <svg class="lot-select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        <button type="button" id="lotPickerBtn" class="lot-select-trigger" aria-label="选择停车场" aria-haspopup="listbox" aria-expanded="false" aria-controls="lotMenu">
+          <span id="lotPickerLabel">选择停车场</span>
+          <svg class="lot-select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+        </button>
+        <div id="lotMenu" class="lot-menu hidden" role="listbox" aria-label="选择停车场" aria-hidden="true" inert></div>
+        <select id="lotSelect" class="lot-native-select" tabindex="-1" aria-hidden="true"></select>
       </div>
       <button type="button" id="nearbyBtn" class="nearby-btn">按距离排序</button>
     </div>
@@ -204,11 +207,35 @@
           <div id="providerHint" class="hint">通用缴费码 · 一键直达</div>
         </div>
         <div class="field field-last">
-          <span class="label">位置（可选，用于按距离排序）</span>
-          <div class="loc-row">
-            <span id="locText" class="loc-text">尚未记录位置</span>
-            <button type="button" id="recordLocBtn" class="loc-btn">获取当前位置</button>
-            <button type="button" id="clearLocBtn" class="loc-btn hidden">清除</button>
+          <span class="label">停车场位置（可选）</span>
+          <div class="loc-summary">
+            <span id="locText" class="loc-text" role="status">尚未设置位置</span>
+            <div class="loc-row">
+              <button type="button" id="recordLocBtn" class="loc-btn">当前位置</button>
+              <button type="button" id="manualLocBtn" class="loc-btn" aria-expanded="false" aria-controls="manualLocPanel">异地设置</button>
+              <button type="button" id="clearLocBtn" class="loc-btn hidden">清除</button>
+            </div>
+          </div>
+          <div id="manualLocPanel" class="manual-loc hidden">
+            <label for="locAddress" class="label">停车场地址或名称</label>
+            <input id="locAddress" class="input" type="text" autocomplete="off" maxlength="160" placeholder="例如：广州市天河区某停车场">
+            <div class="loc-map-actions">
+              <a id="locSearchLink" class="loc-btn" href="https://uri.amap.com/search?keyword=%E5%81%9C%E8%BD%A6%E5%9C%BA" target="_blank" rel="noopener noreferrer">高德查地址</a>
+              <a id="locPickerLink" class="loc-btn" href="https://lbs.qq.com/getPoint/" target="_blank" rel="noopener noreferrer">腾讯地图选点</a>
+            </div>
+            <p class="hint loc-guide">不在现场也可先在地图中搜索停车场，选中实际入口，复制经纬度或完整分享链接后粘贴。仅保存地址时，暂不参与距离排序。</p>
+            <label for="locCoord" class="label">经纬度或地图链接</label>
+            <div class="loc-paste-row">
+              <textarea id="locCoord" class="input loc-coordinate" rows="2" placeholder="113.123456,23.123456 或完整地图链接" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="manualLocHint"></textarea>
+              <button id="pasteLocBtn" class="loc-btn" type="button">粘贴</button>
+            </div>
+            <div class="loc-coord-options">
+              <div><label for="locSystem" class="label">坐标来源</label><select id="locSystem" class="input"><option value="auto">自动识别链接</option><option value="gcj02">高德 / 腾讯</option><option value="bd09">百度地图</option><option value="wgs84">GPS / WGS84</option></select></div>
+              <div><label for="locOrder" class="label">数字坐标顺序</label><select id="locOrder" class="input"><option value="lnglat">经度, 纬度</option><option value="latlng">纬度, 经度</option></select></div>
+            </div>
+            <p id="manualLocHint" class="hint" role="status">纯数字坐标请选择对应地图来源；完整链接可自动识别。</p>
+            <button type="button" id="applyLocBtn" class="btn-ghost loc-apply">确认位置</button>
+            <a id="locPreviewLink" class="loc-btn hidden" href="#" target="_blank" rel="noopener noreferrer">在高德地图核对已选位置</a>
           </div>
         </div>
       </div>
@@ -246,9 +273,9 @@
   </div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20270101d"></script>
-  <script src="./js/qr-batch.js?v=20270101d"></script>
-  <script src="./js/app.js?v=20270101d"></script>
+  <script src="./js/core.js?v=20270101e"></script>
+  <script src="./js/qr-batch.js?v=20270101e"></script>
+  <script src="./js/app.js?v=20270101e"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

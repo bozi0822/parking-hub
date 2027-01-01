@@ -108,4 +108,26 @@ assert.deepStrictEqual(core.recordLotUse([now-100*daily, now-1], now), [now-1, n
 assert.deepStrictEqual(core.sortLots([far, near], location, '').map(x=>x._id), ['near','far']);
 assert.ok(!('fee' in core.sortLots([{_id:'a', fee:{status:'unpaid',feeYuan:99}}], null, '')[0]));
 assert.strictEqual(core.decodeSharePayload(core.encodeSharePayload([{...kapark,useHistory:[now],useAreas:areas}]))[0].useHistory, undefined);
+
+// Remote parking location: coordinate order, provider detection, exact links and conversion.
+const publicPoint = { latitude:39.908, longitude:116.397 };
+const gcj = core.wgsToGcj(publicPoint.latitude, publicPoint.longitude);
+const inverse = core.standardizeLocation(gcj, 'gcj02');
+assert.ok(core.haversineMeters(publicPoint.latitude, publicPoint.longitude, inverse.latitude, inverse.longitude) <= 1);
+const amapLink = `https://uri.amap.com/marker?position=${gcj.longitude},${gcj.latitude}`;
+const parsedAmap = core.parseMapLocation(amapLink);
+assert.ok(parsedAmap.ok); assert.strictEqual(parsedAmap.sourceSystem, 'gcj02');
+assert.ok(core.haversineMeters(publicPoint.latitude,publicPoint.longitude,parsedAmap.location.latitude,parsedAmap.location.longitude) <= 1);
+assert.deepStrictEqual(core.parseMapLocation('116.397000,39.908000','wgs84').location, publicPoint);
+assert.deepStrictEqual(core.parseMapLocation('39.908000，116.397000','wgs84','latlng').location, publicPoint);
+assert.deepStrictEqual(core.parseMapLocation('经度：116.397000 纬度：39.908000','wgs84').location, publicPoint);
+assert.deepStrictEqual(core.parseMapLocation('https://www.openstreetmap.org/?mlat=39.908&mlon=116.397').location, publicPoint);
+assert.ok(core.parseMapLocation('https://apis.map.qq.com/uri/v1/marker?marker=coord%3A39.908%2C116.397%3Btitle%3Apark').ok);
+assert.ok(core.parseMapLocation('https://api.map.baidu.com/marker?location=39.908,116.397&coord_type=gcj02').ok);
+assert.ok(core.parseMapLocation('https://www.google.com/maps/@39.908,116.397,17z').warning.includes('中心'));
+assert.ok(core.parseMapLocation('116.397,39.908','auto').ok === false);
+assert.ok(core.parseMapLocation('https://surl.amap.com/abc').ok === false);
+assert.ok(core.parseMapLocation('200,99','wgs84').ok === false);
+assert.ok(core.parseMapLocation('116.39,39.91','wgs84').warning.includes('精度'));
+assert.strictEqual(core.sortLots([{_id:'address',locationLabel:'地址'}],publicPoint,'')[0].distanceMeters,null);
 console.log('core tests passed');

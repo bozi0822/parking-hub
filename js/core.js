@@ -318,6 +318,98 @@
     );
   }
 
+  // Geolocation and distance calculations use WGS84. Convert explicitly tagged map coordinates.
+  function wgsToGcj(lat, lon) {
+    if (lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271) return { latitude: lat, longitude: lon };
+    const x = lon - 105, y = lat - 35, pi = Math.PI;
+    let dy = -100 + 2*x + 3*y + .2*y*y + .1*x*y + .2*Math.sqrt(Math.abs(x));
+    dy += (20*Math.sin(6*x*pi) + 20*Math.sin(2*x*pi))*2/3 + (20*Math.sin(y*pi) + 40*Math.sin(y*pi/3))*2/3 + (160*Math.sin(y*pi/12) + 320*Math.sin(y*pi/30))*2/3;
+    let dx = 300 + x + 2*y + .1*x*x + .1*x*y + .1*Math.sqrt(Math.abs(x));
+    dx += (20*Math.sin(6*x*pi) + 20*Math.sin(2*x*pi))*2/3 + (20*Math.sin(x*pi) + 40*Math.sin(x*pi/3))*2/3 + (150*Math.sin(x*pi/12) + 300*Math.sin(x*pi/30))*2/3;
+    const a = 6378245, ee = .006693421622965943, rad = lat*pi/180;
+    const magic = 1-ee*Math.sin(rad)**2, root = Math.sqrt(magic);
+    return { latitude: lat + dy*180/((a*(1-ee))/(magic*root)*pi), longitude: lon + dx*180/(a/root*Math.cos(rad)*pi) };
+  }
+
+  function standardizeLocation(coord, system) {
+    if (!isValidCoord(coord) || !['wgs84', 'gcj02', 'bd09'].includes(system)) return null;
+    let { latitude: lat, longitude: lon } = coord;
+    if (system === 'bd09') {
+      const x = lon-.0065, y = lat-.006, k = Math.PI*3000/180;
+      const z = Math.sqrt(x*x+y*y)-.00002*Math.sin(y*k);
+      const theta = Math.atan2(y,x)-.000003*Math.cos(x*k);
+      lon = z*Math.cos(theta); lat = z*Math.sin(theta);
+    }
+    if (system !== 'wgs84') {
+      const targetLat = lat, targetLon = lon;
+      for (let i=0; i<6; i++) {
+        const projected = wgsToGcj(lat, lon);
+        lat += targetLat-projected.latitude; lon += targetLon-projected.longitude;
+      }
+    }
+    const result = { latitude: Number(lat.toFixed(7)), longitude: Number(lon.toFixed(7)) };
+    return isValidCoord(result) ? result : null;
+  }
+
+  function parseMapLocation(raw, system = 'auto', order = 'lnglat') {
+    const text = String(raw || '').trim();
+    if (!text) return { ok: false, error: '请输入坐标或包含坐标的地图链接' };
+    const pairPattern = /^\s*(-?\d+(?:\.\d+)?)\s*[,，;；\s]\s*(-?\d+(?:\.\d+)?)\s*$/;
+    let coord = null, detected = '', center = false, values = [];
+    function fromPair(value, preferred) {
+      const match = String(value || '').trim().match(pairPattern);
+      if (!match) return null;
+      const a = Number(match[1]), b = Number(match[2]);
+      values = [match[1], match[2]];
+      const lonFirst = Math.abs(a)>90 && Math.abs(b)<=90 ? true : Math.abs(b)>90 && Math.abs(a)<=90 ? false : preferred === 'lnglat';
+      return lonFirst ? { longitude:a, latitude:b } : { longitude:b, latitude:a };
+    }
+    function named(lat, lon) {
+      if (lat == null || lon == null || !String(lat).trim() || !String(lon).trim()) return null;
+      values = [String(lat), String(lon)];
+      return { latitude:Number(lat), longitude:Number(lon) };
+    }
+    const geo = text.match(/^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:[;?]|$)/i);
+    const urlText = text.match(/https?:\/\/[^\s<>"，。；]+/i)?.[0];
+    if (geo) { detected = 'wgs84'; coord = named(geo[1],geo[2]); }
+    else if (urlText) {
+      try {
+        const u = new URL(urlText), p = u.searchParams, host = u.hostname.toLowerCase();
+        const isHost = domain => host === domain || host.endsWith('.'+domain);
+        const amap = isHost('amap.com') || isHost('autonavi.com') || isHost('gaode.com');
+        const tencent = isHost('map.qq.com');
+        const baidu = isHost('map.baidu.com') || isHost('baidu.com');
+        const osm = isHost('openstreetmap.org');
+        const google = host === 'maps.google.com' || host === 'www.google.com' || host === 'google.com' || host === 'maps.google.cn';
+        detected = amap || tencent ? 'gcj02' : baidu ? 'bd09' : osm || google ? 'wgs84' : '';
+        const coordType = (p.get('coord_type') || p.get('coordtype') || '').toLowerCase();
+        if (/^(wgs84|gps)$/.test(coordType)) detected = 'wgs84';
+        else if (/^gcj02$/.test(coordType)) detected = 'gcj02';
+        else if (/^bd09(ll)?$/.test(coordType)) detected = 'bd09';
+        coord = named(p.get('latitude') ?? p.get('lat') ?? p.get('mlat'), p.get('longitude') ?? p.get('lng') ?? p.get('lon') ?? p.get('mlon'));
+        if (!coord && tencent) { const marker = (p.get('marker') || '').match(/(?:^|;)coord:([^;]+)/i); if (marker) coord = fromPair(marker[1], 'latlng'); }
+        if (!coord) {
+          const key = ['position','location','coord','query','q','ll','center'].find(k => p.has(k) && pairPattern.test(p.get(k)));
+          if (key) { coord = fromPair(p.get(key), amap ? 'lnglat' : google || baidu || tencent || osm ? 'latlng' : order); center = key === 'center' || key === 'll'; }
+        }
+        if (!coord && google) { const marker = u.pathname.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/); const mid = u.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/); if (marker) coord = named(marker[1],marker[2]); else if (mid) { coord = named(mid[1],mid[2]); center = true; } }
+        if (!coord && osm) { const mid = u.hash.match(/map=\d+\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/); if (mid) { coord = named(mid[1],mid[2]); center = true; } }
+      } catch {}
+      if (!coord) return { ok:false, error:'链接未包含可读取的经纬度。请打开地图后复制完整坐标或带坐标的链接。' };
+    } else {
+      const lon = text.match(/(?:经度|longitude|lng|lon)\s*[:：=]?\s*(-?\d+(?:\.\d+)?)/i);
+      const lat = text.match(/(?:纬度|latitude|lat)\s*[:：=]?\s*(-?\d+(?:\.\d+)?)/i);
+      coord = lon && lat ? named(lat[1],lon[1]) : fromPair(text, order);
+    }
+    if (!isValidCoord(coord)) return { ok:false,error:'坐标格式或范围无效：经度应为 -180 至 180，纬度应为 -90 至 90。' };
+    const type = system === 'auto' ? detected : system;
+    if (!type) return { ok:false,error:'纯数字坐标无法判断坐标系，请选择坐标来自高德/腾讯、百度或 GPS/WGS84。' };
+    const location = standardizeLocation(coord,type);
+    if (!location) return { ok:false,error:'坐标无法转换，请检查坐标系与数值。' };
+    const coarse = values.some(value => (String(value).split('.')[1] || '').length < 4);
+    return { ok:true, location, sourceSystem:type, warning: center ? '这是地图中心坐标，请核对停车场实际入口。' : coarse ? '坐标精度较粗，建议使用至少 5 位小数的坐标。' : '' };
+  }
+
   function haversineMeters(lat1, lng1, lat2, lng2) {
     const toRad = (deg) => (deg * Math.PI) / 180;
     const dLat = toRad(lat2 - lat1);
@@ -763,6 +855,9 @@
     formatPlate,
     isNevPlate,
     isValidCoord,
+    wgsToGcj,
+    standardizeLocation,
+    parseMapLocation,
     haversineMeters,
     formatDistance,
     sortLots,
