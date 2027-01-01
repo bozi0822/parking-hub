@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20270101b">
+  <link rel="stylesheet" href="./style.css?v=20270101c">
   <script>
     (function () {
       try {
@@ -39,6 +39,9 @@
           <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg>
           <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
         </button>
+        <button type="button" id="smartBtn" class="icon-btn smart-btn" aria-label="智能置顶：已开启" title="智能置顶：已开启" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 14.5 8.5 20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5L12 3Z"/><path d="M20 2v6m-3-3h6M4 16v6m-3-3h6"/><path class="smart-off-slash" d="M3 3l18 18"/></svg>
+        </button>
         <button type="button" id="shareBtn" class="icon-btn" aria-label="分享给家人" title="分享给家人">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
         </button>
@@ -49,12 +52,12 @@
     </header>
 
     <div class="control-strip">
-      <button type="button" id="plateBtn" class="plate-pill" aria-label="切换车牌">
+      <button type="button" id="plateBtn" class="plate-pill" aria-label="切换车牌" title="车牌仅用于跳转官方缴费页">
         <span id="plateDot" class="plate-dot"></span>
         <span id="plateText" class="plate-text">设置车牌</span>
         <svg class="plate-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </button>
-      <span class="control-note">车牌仅用于跳转官方缴费页</span>
+      <span id="statusLeft" class="lot-total" aria-live="polite">0 个停车场</span>
     </div>
 
     <!-- 添加到主屏幕提示 -->
@@ -76,16 +79,11 @@
     <!-- 停车场快捷选择 -->
     <div id="lotPicker" class="lot-picker hidden">
       <label for="lotSelect" class="sr-only">快速选择停车场</label>
-      <select id="lotSelect" aria-label="快速选择停车场"></select>
+      <div class="lot-select-wrap">
+        <select id="lotSelect" aria-label="快速选择停车场"></select>
+        <svg class="lot-select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </div>
       <button type="button" id="nearbyBtn" class="nearby-btn">按距离排序</button>
-    </div>
-
-    <div id="recommendBar" class="recommend-bar hidden"><span id="recommendText"></span><button type="button" id="smartBtn" class="nearby-btn" aria-pressed="true">关闭智能置顶</button></div>
-
-    <!-- 状态轻提示 -->
-    <div id="statusBar" class="meta-strip hidden">
-      <span id="statusLeft"></span>
-      <span id="statusRight"></span>
     </div>
 
     <!-- 空状态 -->
@@ -99,15 +97,17 @@
 
     <!-- iPod 风格动态封面切换 -->
     <section id="coverflow" class="coverflow hidden" aria-label="切换当前停车场">
-      <div id="coverStage" class="cover-stage"></div>
-      <button type="button" id="coverPrev" class="cover-nav cover-prev" aria-label="切换到上一个停车场">‹</button>
-      <button type="button" id="coverNext" class="cover-nav cover-next" aria-label="切换到下一个停车场">›</button>
+      <div class="cover-showcase">
+        <div id="coverStage" class="cover-stage"></div>
+        <button type="button" id="coverPrev" class="cover-nav cover-prev" aria-label="切换到上一个停车场">‹</button>
+        <button type="button" id="coverNext" class="cover-nav cover-next" aria-label="切换到下一个停车场">›</button>
+      </div>
       <div class="cover-pager">
         <div id="coverDots" class="cover-dots" role="tablist" aria-label="选择停车场"></div>
         <span id="coverCount" class="cover-count" aria-live="polite"></span>
       </div>
+      <p id="footHint" class="list-foot-hint hidden">左右滑动切换 · 点二维码查看</p>
     </section>
-    <p id="footHint" class="list-foot-hint hidden">左右滑动或选择停车场 · 记住上次选择 · 点二维码查看</p>
   </div>
 
   <!-- 车牌切换抽屉 -->
@@ -237,9 +237,9 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20270101b"></script>
-  <script src="./js/qr-batch.js?v=20270101b"></script>
-  <script src="./js/app.js?v=20270101b"></script>
+  <script src="./js/core.js?v=20270101c"></script>
+  <script src="./js/qr-batch.js?v=20270101c"></script>
+  <script src="./js/app.js?v=20270101c"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

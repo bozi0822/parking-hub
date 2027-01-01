@@ -1,7 +1,7 @@
-const CACHE = 'parking-hub-mobile-v20';
+const CACHE = 'parking-hub-mobile-v21';
 const ASSETS = [
-  './', './index.html', './style.css?v=20270101b', './manifest.webmanifest',
-  './js/core.js?v=20270101b', './js/qr-batch.js?v=20270101b', './js/app.js?v=20270101b',
+  './', './index.html', './style.css?v=20270101c', './manifest.webmanifest',
+  './js/core.js?v=20270101c', './js/qr-batch.js?v=20270101c', './js/app.js?v=20270101c',
   './vendor/jsQR.js', './codes/park1.jpg', './codes/park2.jpg',
   './codes/park3.jpg', './codes/park4.jpg', './icons/icon-180.png',
   './icons/icon-192.png', './icons/icon-512.png'

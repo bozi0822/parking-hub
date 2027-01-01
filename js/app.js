@@ -109,9 +109,13 @@
 
   function setThemeMode(mode) {
     const next = normalizeThemeMode(mode);
+    const previous = resolveTheme(state.themeMode);
     state.themeMode = next;
     try { localStorage.setItem(KEY_THEME, next); } catch {}
     applyTheme();
+    if (previous !== resolveTheme(next) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelector('.page')?.animate?.([{ opacity: .86 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
   }
 
   function initTheme() {
@@ -203,22 +207,31 @@
   }
 
   const HAPTIC_PATTERNS = {
-    selection: 5,
-    light: 8,
-    medium: 14,
-    success: [10, 22, 24],
-    warning: [16, 30, 16],
-    error: [24, 38, 24, 38, 24],
-    refresh: [8, 18, 8]
+    selection: 6,
+    light: 9,
+    medium: 16,
+    success: [10, 32, 20],
+    warning: [17, 42, 17],
+    error: [22, 45, 22, 45, 22],
+    destructive: [24, 48, 12],
+    boundary: 12,
+    refresh: [8, 24, 12]
   };
+  const HAPTIC_PRIORITY = { selection: 0, light: 0, boundary: 1, medium: 1, refresh: 2, success: 2, warning: 3, destructive: 3, error: 4 };
   let lastHapticAt = -Infinity;
+  let lastHapticPriority = -1;
+  let lastHapticUntil = -Infinity;
 
   function haptic(kind = 'light') {
     const pattern = typeof kind === 'number' ? kind : (HAPTIC_PATTERNS[kind] || HAPTIC_PATTERNS.light);
     const now = performance.now();
-    if (now - lastHapticAt < 40) return;
+    const priority = HAPTIC_PRIORITY[kind] ?? 0;
+    // Ignore repeated ticks; important results may replace a preceding tap.
+    if ((now - lastHapticAt < (priority === 0 ? 75 : 55) || now < lastHapticUntil) && priority <= lastHapticPriority) return;
     lastHapticAt = now;
-    if (!navigator.vibrate) return;
+    lastHapticPriority = priority;
+    lastHapticUntil = now + (Array.isArray(pattern) ? pattern.reduce((sum, n) => sum + n, 0) : pattern);
+    if (!navigator.vibrate || document.visibilityState === 'hidden') return;
     try { navigator.vibrate(pattern); } catch {}
   }
 
@@ -238,16 +251,20 @@
 
   function hapticForToast(msg) {
     const text = String(msg || '');
-    if (/失败|无法|未|请先|请填|请输入|没有|先添加/.test(text)) return 'warning';
+    if (/已删除/.test(text)) return 'destructive';
+    if (/失败|无法|无效|不支持/.test(text)) return 'error';
+    if (/未|请先|请填|请输入|没有|先添加|已经添加/.test(text)) return 'warning';
     if (/已|完成|成功/.test(text)) return 'success';
     return 'light';
   }
 
   let toastTimer = null;
   function showToast(msg, duration = 2200) {
-    haptic(hapticForToast(msg));
+    const feedback = hapticForToast(msg);
+    haptic(feedback);
     const el = $('toast');
     el.classList.add('hidden');
+    el.dataset.feedback = feedback;
     el.textContent = msg;
     void el.offsetWidth;
     el.classList.remove('hidden');
@@ -485,9 +502,10 @@
   }
 
   function measureCoverflow() {
-    const narrow = window.innerWidth <= 370;
+    const width = $('coverStage').clientWidth || window.innerWidth;
+    const narrow = width <= 370;
     state.coverSpread = narrow ? 146 : 158;
-    state.coverDragStepPx = Math.min(230, Math.max(180, window.innerWidth * 0.55));
+    state.coverDragStepPx = Math.min(230, Math.max(180, width * 0.55));
   }
 
   // 只改 transform/opacity，避免每帧重排、重查 DOM 和重新堆叠 z-index
@@ -528,7 +546,12 @@
       const active = index === state.coverIndex;
       card.classList.toggle('is-active', active);
       const tag = card.querySelector('.cover-pin-tag');
-      if (tag) tag.textContent = active ? '当前停车场' : '点击切换';
+      const recommended = active && state.smartEnabled && state.recommendation?.id === state.coverLots[index]._id;
+      if (tag) {
+        tag.textContent = active ? (recommended ? '智能推荐' : '当前停车场') : '点击切换';
+        tag.classList.toggle('is-recommended', Boolean(recommended));
+        tag.title = recommended ? state.recommendation.reason : '';
+      }
       const visible = Math.abs(index - state.coverIndex) <= 2;
       card.setAttribute('aria-hidden', visible ? 'false' : 'true');
       card.querySelectorAll('button').forEach((btn) => { btn.tabIndex = active ? 0 : -1; btn.disabled = !active; });
@@ -653,7 +676,8 @@
         lastTime: performance.now(),
         vel: 0,
         horizontal: false,
-        lastTick: Math.round(state.coverPos)
+        lastTick: Math.round(state.coverPos),
+        edge: 0
       };
       state.coverVelocity = 0;
       state.coverDragVelocity = 0;
@@ -682,6 +706,9 @@
 
       const max = Math.max(0, state.coverLots.length - 1);
       let pos = drag.startPos - dx / stepPx;
+      const edge = pos < -0.14 ? -1 : pos > max + 0.14 ? 1 : 0;
+      if (edge && edge !== drag.edge) haptic('boundary');
+      drag.edge = edge;
       if (pos < 0) pos *= 0.28;
       else if (pos > max) pos = max + (pos - max) * 0.28;
       state.coverPos = pos;
@@ -700,7 +727,7 @@
       }
     }, { passive: false });
 
-    const onEnd = () => {
+    const onEnd = (event) => {
       if (!drag) return;
       if (state.coverDragRaf) {
         cancelAnimationFrame(state.coverDragRaf);
@@ -718,7 +745,8 @@
 
       const clamped = Math.max(-0.25, Math.min(max + 0.25, state.coverPos));
       const projected = clamped + vel * 0.16;
-      let target = Math.round(projected);
+      let target = event.type === 'pointercancel' ? state.coverIndex : Math.round(projected);
+      if (event.type === 'pointercancel') vel = 0;
       target = Math.max(0, Math.min(max, target));
       const changed = target !== state.coverIndex;
       if (changed) {
@@ -763,11 +791,16 @@
     const picker = $('lotPicker');
     const select = $('lotSelect');
     select.innerHTML = '';
+    $('statusLeft').textContent = `${state.lots.length} 个停车场`;
+    const smart = $('smartBtn');
+    const smartLabel = state.smartEnabled ? '关闭智能置顶' : '开启智能置顶';
+    smart.setAttribute('aria-pressed', String(state.smartEnabled));
+    smart.setAttribute('aria-label', smartLabel);
+    smart.title = state.smartEnabled ? `智能置顶已开启${state.recommendation ? ' · ' + state.recommendation.reason : ' · 仅在本机学习'}` : '智能置顶已关闭';
 
     if (state.lots.length === 0) {
       emptyEl.classList.remove('hidden');
       picker.classList.add('hidden');
-      $('recommendBar').classList.add('hidden');
       footEl.classList.add('hidden');
       coverEl.classList.add('hidden');
       stage.innerHTML = '';
@@ -775,17 +808,11 @@
       state.coverLots = [];
       state.coverCards = [];
       state.coverFront = -1;
-      $('statusBar').classList.add('hidden');
       return;
     }
 
     emptyEl.classList.add('hidden');
     picker.classList.remove('hidden');
-    $('recommendBar').classList.remove('hidden');
-    $('smartBtn').setAttribute('aria-pressed', String(state.smartEnabled));
-    $('smartBtn').textContent = state.smartEnabled ? '关闭智能置顶' : '开启智能置顶';
-    const recommended = state.recommendation && state.lots.find((l) => l._id === state.recommendation.id);
-    $('recommendText').textContent = !state.smartEnabled ? '智能置顶已关闭' : recommended ? `智能推荐：${recommended.name} · ${state.recommendation.reason}` : '智能置顶 · 仅在本机学习';
     const lots = getCoverLots();
     state.coverLots = lots;
     let active = lots.findIndex((lot) => lot._id === state.pinnedId);
@@ -819,16 +846,15 @@
     });
 
     state.coverCards = Array.from(stage.querySelectorAll('.cover-card'));
-    measureCoverflow();
     coverEl.classList.remove('hidden');
     footEl.classList.remove('hidden');
+    measureCoverflow();
     layoutCoverflow(true);
     updateCoverflowUI();
     $('nearbyBtn').disabled = !state.lots.length;
+    $('nearbyBtn').removeAttribute('aria-busy');
     $('nearbyBtn').textContent = state.nearbyLocation ? '恢复原顺序' : state.lots.some((lot) => lot.location) ? '按距离排序' : '启用位置推荐';
-    $('statusBar').classList.remove('hidden');
-    $('statusLeft').textContent = `${lots.length} 个停车场`;
-    $('statusRight').textContent = '从官方页面缴费';
+    $('nearbyBtn').setAttribute('aria-pressed', String(Boolean(state.nearbyLocation)));
   }
 
   function sortNearby() {
@@ -836,6 +862,7 @@
     if (state.nearbyLocation) {
       state.nearbyLocation = null;
       renderLots();
+      showToast('已恢复原顺序');
       return;
     }
     if (!navigator.geolocation) {
@@ -844,6 +871,7 @@
     }
     const button = $('nearbyBtn');
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
     button.textContent = '定位中…';
     navigator.geolocation.getCurrentPosition((pos) => {
       state.contextLocation = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
@@ -866,6 +894,7 @@
       showToast('已按距离排序');
     }, () => {
       button.disabled = false;
+      button.removeAttribute('aria-busy');
       button.textContent = state.lots.some((lot) => lot.location) ? '按距离排序' : '启用位置推荐';
       showToast('无法获取位置，请检查权限后重试');
     }, { timeout: 6000, maximumAge: 60000 });
@@ -1244,6 +1273,27 @@
 
   function bindHaptics() {
     const selector = 'button, a[href], label.album-drop, [role="button"], [role="radio"], .theme-option, .plate-item, .pk-slot, .sheet-mask, .modal-mask, input:not([type="file"]), textarea, select';
+    let pressed = null;
+    let pressPoint = null;
+    function clearPress() {
+      if (pressed) pressed.classList.remove('is-pressed');
+      pressed = null;
+      pressPoint = null;
+    }
+    document.addEventListener('pointerdown', (e) => {
+      clearPress();
+      if (!e.isPrimary || e.button !== 0) return;
+      const hit = e.target.closest?.('button, a[href], label.album-drop, .pk-slot, .plate-item, select, .cover-card');
+      if (!hit || hit.disabled || hit.getAttribute('aria-disabled') === 'true' || hit.classList.contains('pk-key-disabled')) return;
+      pressed = hit;
+      pressPoint = { x: e.clientX, y: e.clientY };
+      pressed.classList.add('is-pressed');
+    }, true);
+    document.addEventListener('pointermove', (e) => {
+      if (pressPoint && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > 9) clearPress();
+    }, { capture: true, passive: true });
+    ['pointerup', 'pointercancel', 'dragstart', 'visibilitychange'].forEach((event) => document.addEventListener(event, clearPress, true));
+    window.addEventListener('blur', clearPress);
     // 捕获阶段先记录时间，再由具体操作决定震动强度；事件结束后兜底触发轻震
     document.addEventListener('click', (e) => {
       if (!e.isTrusted) return;
@@ -1255,8 +1305,8 @@
       if ((hit.classList.contains('sheet-mask') || hit.classList.contains('modal-mask')) && target !== hit) return;
       const stamp = performance.now();
       setTimeout(() => {
-        if (lastHapticAt > stamp) return;
-        haptic('light');
+        if (lastHapticAt >= stamp) return;
+        haptic(hit.matches('select, [role="radio"], .pk-slot, .pk-key, input, textarea') ? 'selection' : 'light');
       }, 0);
     }, true);
   }
@@ -1278,6 +1328,7 @@
         initRecommendation();
       }
       renderLots();
+      showToast(state.smartEnabled ? '智能置顶已开启' : '智能置顶已关闭，学习记录已清除');
     });
     $('copyPlateBtn').addEventListener('click', () => copyWithFeedback(state.primaryPlate, '已复制当前车牌'));
     $('themeBtn').addEventListener('click', () => {
