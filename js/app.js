@@ -38,6 +38,8 @@
     coverFront: -1,
     themeMode: 'auto',
     nearbyLocation: null,
+    nearbyPending: false,
+    selectionRevision: 0,
     contextLocation: null,
     contextAt: 0,
     recommendation: null,
@@ -48,6 +50,8 @@
     batchBusy: false,
     kbPlate: '粤',
     kbProvinceMode: false,
+    kbCursor: 1,
+    editingPlate: '',
     editingLotId: null,
     fallbackLot: null,
     fallbackMode: '',
@@ -185,7 +189,17 @@
   }
 
   function saveLots() {
-    localStorage.setItem(KEY_LOTS, JSON.stringify(state.lots));
+    try { localStorage.setItem(KEY_LOTS, JSON.stringify(state.lots)); return true; }
+    catch { return false; }
+  }
+
+  function commitLots(next) {
+    const previous = state.lots;
+    state.lots = next;
+    if (saveLots()) return true;
+    state.lots = previous;
+    showToast('保存失败，设备存储空间不足或不可用，请释放空间后重试', 3600);
+    return false;
   }
 
   function savePinned() {
@@ -259,6 +273,28 @@
   }
 
   let toastTimer = null;
+  let undoTimer = null;
+  let undoAction = null;
+  function dismissToast() {
+    clearTimeout(toastTimer);
+    $('toast').classList.add('hidden');
+  }
+  function offerUndo(message, action) {
+    clearTimeout(undoTimer);
+    dismissToast();
+    undoAction = action;
+    $('undoText').textContent = message;
+    $('undoBar').classList.remove('hidden');
+    document.body.classList.add('undo-visible');
+    undoTimer = setTimeout(closeUndo, 8000);
+    haptic('destructive');
+  }
+  function closeUndo() {
+    clearTimeout(undoTimer);
+    undoAction = null;
+    $('undoBar').classList.add('hidden');
+    document.body.classList.remove('undo-visible');
+  }
   function showToast(msg, duration = 2200) {
     const feedback = hapticForToast(msg);
     haptic(feedback);
@@ -358,6 +394,7 @@
       const permission = await navigator.permissions.query({ name: 'geolocation' });
       if (permission.state !== 'granted' || state.userSelected || !state.smartEnabled) return;
       navigator.geolocation.getCurrentPosition((pos) => {
+        if (!state.smartEnabled) return;
         state.contextLocation = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
         state.contextAt = Date.now();
         applyRecommendation(state.contextLocation);
@@ -392,6 +429,7 @@
       const img = document.createElement('img');
       img.src = lot.fallbackImage;
       img.alt = '';
+      img.draggable = false;
       img.loading = 'lazy';
       img.decoding = 'async';
       btn.appendChild(img);
@@ -424,7 +462,7 @@
     card.dataset.index = String(index);
     card.dataset.id = lot._id;
     card.tabIndex = isActive ? -1 : 0;
-    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场，单击打开` : `切换到${lot.name}`);
+    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场` : `切换到${lot.name}`);
     if (!isActive) card.setAttribute('role', 'button');
     card.addEventListener('click', (e) => {
       if (state.coverDragged) return;
@@ -434,8 +472,7 @@
         selectCover(Number(card.dataset.index));
         return;
       }
-      haptic('medium');
-      openLotPay(lot);
+      // The active card itself is not a payment action; use its explicit button.
     });
     card.addEventListener('keydown', (e) => {
       if (e.target !== card) return;
@@ -571,6 +608,15 @@
       dot.setAttribute('aria-selected', index === state.coverIndex ? 'true' : 'false');
       dot.tabIndex = index === state.coverIndex ? 0 : -1;
     });
+    const activeDot = dots[state.coverIndex];
+    if (activeDot) {
+      const holder = $('coverDots');
+      const left = activeDot.offsetLeft;
+      const right = left + activeDot.offsetWidth;
+      if (left < holder.scrollLeft || right > holder.scrollLeft + holder.clientWidth) {
+        holder.scrollLeft = Math.max(0, left - (holder.clientWidth - activeDot.offsetWidth) / 2);
+      }
+    }
     $('lotSelect').selectedIndex = state.coverIndex;
     const count = $('coverCount');
     if (count) count.textContent = `${state.coverIndex + 1} / ${state.coverLots.length}`;
@@ -637,6 +683,7 @@
     const changed = target !== state.coverIndex;
     if (changed) {
       state.userSelected = true;
+      state.selectionRevision++;
       state.coverIndex = target;
       state.pinnedId = lots[target]._id;
       savePinned(false);
@@ -649,6 +696,7 @@
   function bindCoverflowEvents() {
     const stage = $('coverStage');
     let drag = null;
+    stage.addEventListener('dragstart', e => e.preventDefault());
 
     $('lotSelect').addEventListener('change', () => selectCover($('lotSelect').selectedIndex));
     $('coverPrev').addEventListener('click', () => selectCover(state.coverIndex - 1));
@@ -657,9 +705,14 @@
       if ($('coverflow').scrollLeft) $('coverflow').scrollLeft = 0;
     });
 
+    // Allow swiping from the QR thumbnail and buttons too, but suppress their click after a drag.
+    stage.addEventListener('click', (e) => {
+      if (state.coverDragged) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    let dragReset = null;
     stage.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (!e.isPrimary || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      clearTimeout(dragReset);
       if (state.coverRaf) {
         cancelAnimationFrame(state.coverRaf);
         state.coverRaf = null;
@@ -669,6 +722,7 @@
         state.coverDragRaf = null;
       }
       drag = {
+        pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
         startPos: state.coverPos,
@@ -685,11 +739,11 @@
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+      if (!drag || e.pointerId !== drag.pointerId) return;
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
       if (!drag.horizontal) {
-        if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+        if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy)) return;
         drag.horizontal = true;
         state.coverDragged = true;
         stage.classList.add('is-dragging');
@@ -728,7 +782,7 @@
     }, { passive: false });
 
     const onEnd = (event) => {
-      if (!drag) return;
+      if (!drag || event.pointerId !== drag.pointerId) return;
       if (state.coverDragRaf) {
         cancelAnimationFrame(state.coverDragRaf);
         state.coverDragRaf = null;
@@ -741,7 +795,7 @@
       drag = null;
       stage.classList.remove('is-dragging');
       state.coverDragVelocity = 0;
-      if (!wasHorizontal) return;
+      if (!wasHorizontal) { animateCoverTo(state.coverIndex, 0); return; }
 
       const clamped = Math.max(-0.25, Math.min(max + 0.25, state.coverPos));
       const projected = clamped + vel * 0.16;
@@ -751,6 +805,7 @@
       const changed = target !== state.coverIndex;
       if (changed) {
         state.userSelected = true;
+        state.selectionRevision++;
         state.coverIndex = target;
         state.pinnedId = state.coverLots[target]._id;
         savePinned(false);
@@ -759,7 +814,7 @@
       }
       animateCoverTo(target, vel);
       state.coverDragged = true;
-      setTimeout(() => { state.coverDragged = false; }, 260);
+      dragReset = setTimeout(() => { state.coverDragged = false; }, 350);
     };
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
@@ -772,13 +827,18 @@
       if (!state.coverLots.length) return;
       if (document.querySelector('.sheet-mask:not(.hidden), .modal-mask:not(.hidden)')) return;
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      const dotFocused = e.target?.classList?.contains('cover-dot');
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         selectCover(state.coverIndex - 1);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         selectCover(state.coverIndex + 1);
+      } else if (dotFocused && (e.key === 'Home' || e.key === 'End')) {
+        e.preventDefault();
+        selectCover(e.key === 'Home' ? 0 : state.coverLots.length - 1);
       }
+      if (dotFocused && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) $('coverDots').querySelector('.is-active')?.focus({ preventScroll: true });
     });
   }
 
@@ -851,13 +911,20 @@
     measureCoverflow();
     layoutCoverflow(true);
     updateCoverflowUI();
-    $('nearbyBtn').disabled = !state.lots.length;
-    $('nearbyBtn').removeAttribute('aria-busy');
-    $('nearbyBtn').textContent = state.nearbyLocation ? '恢复原顺序' : state.lots.some((lot) => lot.location) ? '按距离排序' : '启用位置推荐';
-    $('nearbyBtn').setAttribute('aria-pressed', String(Boolean(state.nearbyLocation)));
+    renderNearbyButton();
+  }
+
+  function renderNearbyButton() {
+    const btn = $('nearbyBtn');
+    const hasLocations = state.lots.some((lot) => lot.location);
+    btn.disabled = !state.lots.length || state.nearbyPending;
+    if (state.nearbyPending) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+    btn.textContent = state.nearbyPending ? '定位中…' : state.nearbyLocation ? '恢复原顺序' : hasLocations ? '按距离排序' : !state.smartEnabled ? '记录停车位置' : state.contextLocation ? '更新位置推荐' : '启用位置推荐';
+    btn.setAttribute('aria-pressed', String(Boolean(state.nearbyLocation)));
   }
 
   function sortNearby() {
+    if (state.nearbyPending) return;
     state.userSelected = true;
     if (state.nearbyLocation) {
       state.nearbyLocation = null;
@@ -869,33 +936,36 @@
       showToast('当前浏览器不支持定位');
       return;
     }
-    const button = $('nearbyBtn');
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    button.textContent = '定位中…';
+    if (!state.smartEnabled && !state.lots.some((lot) => lot.location)) {
+      const active = state.coverLots[state.coverIndex];
+      if (active) { openEditLot(active); showToast('先为当前停车场记录位置'); }
+      return;
+    }
+    const revision = state.selectionRevision;
+    state.nearbyPending = true;
+    renderNearbyButton();
     navigator.geolocation.getCurrentPosition((pos) => {
+      state.nearbyPending = false;
       state.contextLocation = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
       state.contextAt = Date.now();
       if (!state.lots.some((lot) => lot.location)) {
-        state.userSelected = false;
-        applyRecommendation(state.contextLocation);
+        if (state.smartEnabled && revision === state.selectionRevision) { state.userSelected = false; applyRecommendation(state.contextLocation); }
         renderLots();
-        showToast('已启用位置推荐，后续使用将帮助本机学习');
+        showToast(state.smartEnabled ? '已更新位置推荐，本机将学习使用习惯' : '已获取位置，可编辑停车场记录位置');
         return;
       }
       state.nearbyLocation = state.contextLocation;
       const nearest = core.sortLots(state.lots, state.nearbyLocation, '')[0];
       if (state.smartEnabled) state.recommendation = core.recommendLot(state.lots, state.nearbyLocation);
-      if (nearest && Number.isFinite(nearest.distanceMeters)) {
+      if (nearest && Number.isFinite(nearest.distanceMeters) && revision === state.selectionRevision) {
         state.pinnedId = nearest._id;
         savePinned();
       }
       renderLots();
       showToast('已按距离排序');
     }, () => {
-      button.disabled = false;
-      button.removeAttribute('aria-busy');
-      button.textContent = state.lots.some((lot) => lot.location) ? '按距离排序' : '启用位置推荐';
+      state.nearbyPending = false;
+      renderNearbyButton();
       showToast('无法获取位置，请检查权限后重试');
     }, { timeout: 6000, maximumAge: 60000 });
   }
@@ -915,6 +985,7 @@
   }
 
   function openFallback(lot, mode) {
+    dismissToast();
     recordUsage(lot);
     state.fallbackLot = lot;
     state.fallbackMode = mode || lot.provider || 'generic';
@@ -922,7 +993,7 @@
     const hasImage = Boolean(lot.fallbackImage);
     const img = $('fallbackImg');
     img.parentElement.classList.toggle('hidden', !hasImage);
-    if (hasImage) img.src = lot.fallbackImage;
+    if (hasImage) img.src = lot.fallbackImage; else img.removeAttribute('src');
     $('fallbackTitle').textContent = lot.name;
     $('fallbackTip').textContent = isMini
       ? '在微信里长按图片即可进入小程序；其他浏览器可保存图片，用微信「扫一扫 → 相册」识别，或复制名称到微信搜索。'
@@ -931,6 +1002,15 @@
     $('fallbackCopyBtn').textContent = isMini ? '复制小程序名称' : '复制缴费链接';
     $('fallbackWxBtn').textContent = isMini ? '复制名称并打开微信' : lot.qrContent ? '复制链接并打开微信' : '打开微信扫一扫';
     $('fallbackWxBtn').hidden = isWeChat();
+    const target = core.sanitizeLotTarget(lot.qrContent || '');
+    $('fallbackTarget').textContent = target;
+    $('fallbackTarget').classList.toggle('hidden', !target);
+    const short = core.extractWxShortLink(target);
+    const canOpen = Boolean(target && !isMini && !short && (lot.provider !== 'phone580' || isWeChat()));
+    $('fallbackOpenBtn').hidden = !canOpen;
+    $('fallbackOpenBtn').textContent = lot.provider === 'wx_launch' ? '打开小程序' : '打开官方缴费页';
+    $('fallbackCopyBtn').classList.toggle('btn-primary', !canOpen);
+    $('fallbackCopyBtn').classList.toggle('btn-ghost', canOpen);
     const save = $('fallbackSaveBtn');
     save.hidden = !hasImage;
     if (hasImage) {
@@ -957,6 +1037,7 @@
 
   function recordUsage(lot) {
     state.userSelected = true;
+    state.selectionRevision++;
     const idx = state.lots.findIndex((x) => x._id === lot._id);
     if (idx < 0) return;
     state.pinnedId = lot._id;
@@ -974,6 +1055,9 @@
   }
 
   async function openLotPay(lot) {
+    if (state.payOpening) return;
+    state.payOpening = true;
+    setTimeout(() => { state.payOpening = false; }, 900);
     const shortInfo = core.extractWxShortLink((lot.meta && lot.meta.shortLink) || lot.qrContent || '');
     if (!core.sanitizeLotTarget(lot.qrContent || '') && !lot.fallbackImage) { showToast('还没有缴费链接，请编辑补充'); return; }
     recordUsage(lot);
@@ -1017,6 +1101,7 @@
 
   // Plate Sheet & Keyboard
   function openPlateSheet() {
+    dismissToast();
     if (state.plates.length === 0) {
       openKeyboard('粤');
       return;
@@ -1025,11 +1110,25 @@
     list.innerHTML = '';
     state.plates.forEach((p) => {
       const item = createEl('div', `plate-item ${p === state.primaryPlate ? 'plate-item-active' : ''}`);
-      item.appendChild(createEl('span', 'plate-item-text', core.formatPlate(p)));
+      const choose = createEl('button', 'plate-select', core.formatPlate(p));
+      choose.type = 'button';
+      choose.setAttribute('aria-pressed', String(p === state.primaryPlate));
+      choose.setAttribute('aria-label', `选择车牌 ${core.formatPlate(p)}`);
+      item.appendChild(choose);
       const right = createEl('div', 'plate-item-right');
       if (p === state.primaryPlate) right.appendChild(createEl('span', 'plate-current', '当前'));
+      const edit = createEl('button', 'plate-del plate-edit', '编辑');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', `编辑车牌 ${core.formatPlate(p)}`);
+      edit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        $('plateSheetMask').classList.add('hidden');
+        openKeyboard(p, p);
+      });
+      right.appendChild(edit);
       const del = createEl('button', 'plate-del', '删除');
       del.type = 'button';
+      del.setAttribute('aria-label', `删除车牌 ${core.formatPlate(p)}`);
       del.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!window.confirm(`删除车牌 ${core.formatPlate(p)}？`)) return;
@@ -1044,7 +1143,7 @@
       });
       right.appendChild(del);
       item.appendChild(right);
-      item.addEventListener('click', () => {
+      choose.addEventListener('click', () => {
         haptic('selection');
         state.primaryPlate = p;
         savePlates();
@@ -1057,18 +1156,32 @@
     $('plateSheetMask').classList.remove('hidden');
   }
 
+  function placeKbChar(ch) {
+    const pos = state.kbCursor;
+    if (pos >= 8) return;
+    state.kbPlate = state.kbPlate.slice(0, pos) + ch + state.kbPlate.slice(pos + 1);
+    state.kbCursor = Math.min(8, pos + 1);
+    state.kbProvinceMode = false;
+    haptic('selection');
+    renderKeyboard();
+  }
+
   function renderKeyboard() {
     if ($('plateInput').value !== state.kbPlate) $('plateInput').value = state.kbPlate;
     const slotsEl = $('kbSlots');
     slotsEl.innerHTML = '';
     for (let i = 0; i < 8; i += 1) {
       const ch = state.kbPlate[i] || '';
-      const slot = createEl('div', `pk-slot ${i === 7 ? 'pk-slot-nev' : ''} ${state.kbPlate.length === i ? 'pk-slot-active' : ''}`);
+      const slot = createEl('button', `pk-slot ${i === 7 ? 'pk-slot-nev' : ''} ${state.kbCursor === i ? 'pk-slot-active' : ''}`);
+      slot.type = 'button';
+      slot.setAttribute('aria-label', `第 ${i + 1} 位${ch ? '：' + ch : '，空白'}`);
+      slot.setAttribute('aria-pressed', String(state.kbCursor === i));
       if (ch) slot.textContent = ch;
       else if (i === 7) slot.appendChild(createEl('span', 'pk-nev-hint', '新能源'));
       slot.addEventListener('click', () => {
         haptic('selection');
-        state.kbProvinceMode = i === 0;
+        state.kbCursor = Math.min(i, state.kbPlate.length);
+        state.kbProvinceMode = state.kbCursor === 0;
         renderKeyboard();
       });
       slotsEl.appendChild(slot);
@@ -1077,6 +1190,7 @@
     const doneBtn = $('kbDoneBtn');
     doneBtn.classList.toggle('pk-done-active', core.isValidPlate(state.kbPlate));
     doneBtn.disabled = !core.isValidPlate(state.kbPlate);
+    $('plateHint').textContent = core.isValidPlate(state.kbPlate) ? '车牌格式正确 · 点击任意一位可修改' : `已输入 ${state.kbPlate.length} 位 · 蓝牌 7 位 / 新能源 8 位`;
 
     const keysEl = $('kbKeys');
     keysEl.innerHTML = '';
@@ -1086,10 +1200,7 @@
         const b = createEl('button', 'pk-key', prov);
         b.type = 'button';
         b.addEventListener('click', () => {
-          haptic('selection');
-          state.kbPlate = prov + state.kbPlate.slice(1);
-          state.kbProvinceMode = false;
-          renderKeyboard();
+          placeKbChar(prov);
         });
         grid.appendChild(b);
       });
@@ -1099,14 +1210,12 @@
       ALPHA_ROWS.forEach((row, rowIdx) => {
         const r = createEl('div', 'pk-row');
         row.forEach((ch) => {
-          const disabled = state.kbPlate.length === 1 && rowIdx === 0;
+          const disabled = state.kbCursor >= 8 || (state.kbCursor === 1 && rowIdx === 0);
           const b = createEl('button', `pk-key ${disabled ? 'pk-key-disabled' : ''}`, ch);
           b.type = 'button';
+          b.disabled = disabled;
           b.addEventListener('click', () => {
-            if (disabled || state.kbPlate.length >= 8) return;
-            haptic('selection');
-            state.kbPlate += ch;
-            renderKeyboard();
+            if (!disabled) placeKbChar(ch);
           });
           r.appendChild(b);
         });
@@ -1114,14 +1223,12 @@
       });
       const last = createEl('div', 'pk-row');
       SUFFIX_KEYS.forEach((ch) => {
-        const disabled = state.kbPlate.length < 6 || state.kbPlate.length >= 8;
+        const disabled = state.kbCursor < 6 || state.kbCursor >= 8 || state.kbCursor < state.kbPlate.length - 1;
         const b = createEl('button', `pk-key ${disabled ? 'pk-key-disabled' : ''}`, ch);
         b.type = 'button';
+        b.disabled = disabled;
         b.addEventListener('click', () => {
-          if (disabled) return;
-          haptic('selection');
-          state.kbPlate += ch;
-          renderKeyboard();
+          if (!disabled) placeKbChar(ch);
         });
         last.appendChild(b);
       });
@@ -1130,8 +1237,10 @@
       del.addEventListener('click', () => {
         if (!state.kbPlate) return;
         haptic('selection');
-        state.kbPlate = state.kbPlate.slice(0, -1);
-        state.kbProvinceMode = state.kbPlate.length === 0;
+        const pos = Math.max(0, state.kbCursor - 1);
+        state.kbPlate = state.kbPlate.slice(0, pos) + state.kbPlate.slice(pos + 1);
+        state.kbCursor = pos;
+        state.kbProvinceMode = pos === 0;
         renderKeyboard();
       });
       last.appendChild(del);
@@ -1140,18 +1249,53 @@
     }
   }
 
-  function openKeyboard(initial) {
+  function openKeyboard(initial, editing = '') {
+    dismissToast();
     state.kbPlate = core.normalizePlate(initial || '粤');
+    state.editingPlate = editing;
+    state.kbCursor = state.kbPlate.length;
+    $('kbMask').querySelector('.pk-title').textContent = editing ? '编辑车牌号' : '输入车牌号';
     state.kbProvinceMode = state.kbPlate.length === 0;
     renderKeyboard();
     $('kbMask').classList.remove('hidden');
   }
 
   // Add / Batch / Edit Sheet
+  let formBaseline = '';
+  function formSnapshot() {
+    return JSON.stringify([$('inputName').value.trim(), $('inputUrl').value.trim(), state.formLocation || null]);
+  }
+  function formIsDirty() {
+    return state.batchBusy || state.pendingBatch.length > 0 || formSnapshot() !== formBaseline;
+  }
+  function requestCloseForm() {
+    if (formIsDirty() && !window.confirm('当前输入或待导入停车码尚未保存，确定放弃？')) return false;
+    $('addSheetMask').classList.add('hidden');
+    return true;
+  }
+  function resetFieldErrors() {
+    $('inputName').removeAttribute('aria-invalid');
+    $('inputUrl').removeAttribute('aria-invalid');
+    $('inputNameError').classList.add('hidden');
+    $('providerHint').classList.remove('field-error');
+  }
+  function fieldError(id, message) {
+    const input = $(id);
+    const hint = id === 'inputName' ? $('inputNameError') : $('providerHint');
+    input.setAttribute('aria-invalid', 'true');
+    hint.textContent = message;
+    hint.classList.remove('hidden');
+    hint.classList.add('field-error');
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    showToast(message);
+  }
   function openAddSheet() {
+    dismissToast();
     state.formSession++;
     state.batchBusy = false;
     $('albumInput').disabled = false;
+    $('albumInput').value = '';
     $('batchProgress').classList.add('hidden');
     state.editingLotId = null;
     state.formLocation = null;
@@ -1171,12 +1315,17 @@
     $('recordLocBtn').disabled = false;
     $('clearLocBtn').classList.add('hidden');
     $('saveSingleBtn').textContent = '保存停车场';
+    resetFieldErrors();
+    formBaseline = formSnapshot();
+    $('addSheetMask').querySelector('.sheet-scroll').scrollTop = 0;
     $('addSheetMask').classList.remove('hidden');
   }
 
   function openEditLot(lot) {
+    dismissToast();
     state.formSession++;
     state.batchBusy = false;
+    state.pendingBatch = [];
     state.editingLotId = lot._id;
     state.formLocation = lot.location || null;
     state.formMeta = Object.assign({}, lot.meta || {});
@@ -1195,6 +1344,9 @@
     $('recordLocBtn').disabled = false;
     $('clearLocBtn').classList.toggle('hidden', !lot.location);
     $('saveSingleBtn').textContent = '保存修改';
+    resetFieldErrors();
+    formBaseline = formSnapshot();
+    $('addSheetMask').querySelector('.sheet-scroll').scrollTop = 0;
     $('addSheetMask').classList.remove('hidden');
   }
 
@@ -1217,7 +1369,7 @@
       input.placeholder = '输入停车场名称';
       input.setAttribute('aria-label', `第 ${idx + 1} 个停车场名称`);
       input.maxLength = 60;
-      input.addEventListener('input', (e) => { state.pendingBatch[idx].name = e.target.value; });
+      input.addEventListener('input', (e) => { state.pendingBatch[idx].name = e.target.value; input.removeAttribute('aria-invalid'); });
       const rm = createEl('button', 'plate-del', '移除');
       rm.type = 'button';
       rm.addEventListener('click', () => {
@@ -1239,25 +1391,41 @@
     });
   }
 
-  function upsertLots(newLots) {
+  function upsertLots(newLots, keepExisting = false) {
     const now = Date.now();
+    const next = state.lots.slice();
+    const result = { added: 0, skipped: 0, firstId: '', ok: false };
     newLots.forEach((lot, i) => {
       const key = core.lotKey(lot);
-      const byId = lot._id ? state.lots.findIndex((x) => x._id === lot._id) : -1;
-      const idx = byId >= 0 ? byId : state.lots.findIndex((x) => key && core.lotKey(x) === key);
+      const byId = lot._id ? next.findIndex((x) => x._id === lot._id) : -1;
+      const idx = byId >= 0 ? byId : next.findIndex((x) => key && core.lotKey(x) === key);
       if (idx >= 0) {
-        state.lots[idx] = Object.assign({}, state.lots[idx], lot, { updatedAt: now });
+        if (keepExisting) { result.skipped++; return; }
+        next[idx] = Object.assign({}, next[idx], lot, { updatedAt: now });
+        result.firstId ||= next[idx]._id;
       } else {
-        state.lots.push(Object.assign({
+        const entry = Object.assign({
           _id: `lot_${now}_${i}_${Math.random().toString(36).slice(2, 6)}`,
           useCount: 0,
           lastUsedAt: 0,
           createdAt: now,
           updatedAt: now
-        }, lot));
+        }, lot);
+        next.push(entry);
+        result.added++;
+        result.firstId ||= entry._id;
       }
     });
-    saveLots();
+    result.ok = commitLots(next);
+    return result;
+  }
+
+  function selectSavedLot(id) {
+    if (!id) return;
+    state.userSelected = true;
+    state.selectionRevision++;
+    state.pinnedId = id;
+    savePinned();
   }
 
   function checkIncomingShare() {
@@ -1265,9 +1433,13 @@
     const m = hash.match(/share=([A-Za-z0-9\-_]+)/);
     if (!m) return;
     const shared = core.decodeSharePayload(m[1]);
-    if (shared.length === 0) return;
+    if (shared.length === 0) { showToast('分享链接无效或已损坏'); return; }
     state.pendingShareLots = shared;
-    $('shareBannerText').textContent = `收到家人分享的 ${shared.length} 个停车码`;
+    const existing = new Set(state.lots.map(core.lotKey));
+    const fresh = new Set(shared.map(core.lotKey).filter(key => key && !existing.has(key))).size;
+    $('shareBannerText').textContent = `收到 ${shared.length} 个停车码 · ${fresh} 个新码`;
+    $('shareImportBtn').textContent = fresh ? '导入新码' : '已全部添加';
+    $('shareImportBtn').disabled = !fresh;
     $('shareBanner').classList.remove('hidden');
   }
 
@@ -1320,6 +1492,8 @@
       localStorage.setItem(KEY_SMART, state.smartEnabled ? 'on' : 'off');
       state.recommendation = null;
       if (!state.smartEnabled) {
+        state.contextLocation = null;
+        state.contextAt = 0;
         state.recentUsage.clear();
         state.lots.forEach((lot) => { delete lot.useHistory; delete lot.useAreas; delete lot.useCount; delete lot.lastUsedAt; });
         saveLots();
@@ -1332,6 +1506,7 @@
     });
     $('copyPlateBtn').addEventListener('click', () => copyWithFeedback(state.primaryPlate, '已复制当前车牌'));
     $('themeBtn').addEventListener('click', () => {
+      dismissToast();
       applyTheme();
       $('themeSheetMask').classList.remove('hidden');
     });
@@ -1356,6 +1531,7 @@
 
     $('plateInput').addEventListener('input', () => {
       state.kbPlate = core.normalizePlate($('plateInput').value).slice(0, 8);
+      state.kbCursor = state.kbPlate.length;
       state.kbProvinceMode = !state.kbPlate;
       renderKeyboard();
     });
@@ -1369,12 +1545,15 @@
         showToast('请输入完整车牌号（7 位蓝牌或 8 位新能源）');
         return;
       }
-      if (!state.plates.includes(clean)) state.plates.unshift(clean);
+      if (state.editingPlate && clean !== state.editingPlate) {
+        if (state.plates.includes(clean)) { showToast('该车牌已存在，请直接选择'); return; }
+        state.plates = state.plates.map(p => p === state.editingPlate ? clean : p);
+      } else if (!state.plates.includes(clean)) state.plates.unshift(clean);
       state.primaryPlate = clean;
       savePlates();
       renderPlatePill();
       $('kbMask').classList.add('hidden');
-      haptic('success');
+      showToast(state.editingPlate ? '车牌已修改并设为当前' : '已设为当前车牌');
       renderLots();
     });
 
@@ -1383,20 +1562,25 @@
       openAddSheet();
       $('albumInput').click();
     });
-    $('closeAddSheetBtn').addEventListener('click', () => $('addSheetMask').classList.add('hidden'));
+    $('closeAddSheetBtn').addEventListener('click', requestCloseForm);
 
     $('seedBtn').addEventListener('click', () => {
+      const result = upsertLots(core.SEED_LOTS, true);
+      if (!result.ok) return;
       saveDismissedSeeds(new Set());
-      upsertLots(core.SEED_LOTS);
-      showToast('已添加 4 个常用停车场');
+      selectSavedLot(result.firstId);
+      showToast(`已添加 ${result.added} 个常用停车场`);
       renderLots();
     });
 
     $('syncSeedBtn').addEventListener('click', () => {
+      if (formIsDirty() && !window.confirm('导入常用停车场将关闭当前编辑，放弃当前未保存内容？')) return;
+      const result = upsertLots(core.SEED_LOTS, true);
+      if (!result.ok) return;
       saveDismissedSeeds(new Set());
-      upsertLots(core.SEED_LOTS);
+      selectSavedLot(result.firstId);
       $('addSheetMask').classList.add('hidden');
-      showToast('常用停车场已更新');
+      showToast(`新增 ${result.added} 个 · 保留 ${result.skipped} 个已有停车场`);
       renderLots();
     });
 
@@ -1405,7 +1589,8 @@
         showToast('先添加停车场，再分享给家人');
         return;
       }
-      const token = core.encodeSharePayload(state.lots);
+      // Share codes, never device-local location coordinates or learning history.
+      const token = core.encodeSharePayload(state.lots.map(lot => Object.assign({}, lot, { location: null })));
       const base = window.location.href.split('#')[0];
       const shareUrl = `${base}#share=${token}`;
       const count = core.decodeSharePayload(token).length;
@@ -1419,14 +1604,17 @@
     });
 
     $('shareImportBtn').addEventListener('click', () => {
-      upsertLots(state.pendingShareLots);
+      const result = upsertLots(state.pendingShareLots, true);
+      if (!result.ok) return;
+      selectSavedLot(result.firstId);
       state.pendingShareLots = [];
       $('shareBanner').classList.add('hidden');
       try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
-      showToast('已添加家人分享的停车场');
+      showToast(`已导入 ${result.added} 个，跳过 ${result.skipped} 个重复停车场`);
       renderLots();
     });
     $('shareDismissBtn').addEventListener('click', () => {
+      state.pendingShareLots = [];
       $('shareBanner').classList.add('hidden');
       try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
     });
@@ -1481,11 +1669,15 @@
 
     $('savePendingBtn').addEventListener('click', () => {
       if (state.batchBusy || !state.pendingBatch.length) return;
-      if (state.pendingBatch.some((lot) => !lot.name.trim())) { showToast('请填写所有停车场名称'); return; }
-      upsertLots(state.pendingBatch.map((lot) => Object.assign({}, lot, { name: lot.name.trim() })));
+      const invalid = state.pendingBatch.findIndex((lot) => !lot.name.trim());
+      if (invalid >= 0) { const input = $('pendingList').querySelectorAll('input')[invalid]; input?.focus(); input?.setAttribute('aria-invalid', 'true'); showToast('请填写所有停车场名称'); return; }
+      if (formSnapshot() !== formBaseline && !window.confirm('手动填写的停车场尚未保存，继续导入相册并放弃手动填写内容？')) return;
+      const result = upsertLots(state.pendingBatch.map((lot) => Object.assign({}, lot, { name: lot.name.trim() })), true);
+      if (!result.ok) return;
+      selectSavedLot(result.firstId);
       state.pendingBatch = [];
       $('addSheetMask').classList.add('hidden');
-      showToast('已添加全部停车场');
+      showToast(`已添加 ${result.added} 个停车场${result.skipped ? ` · 跳过 ${result.skipped} 个重复` : ''}`);
       renderLots();
     });
 
@@ -1494,6 +1686,13 @@
       const parsed = core.inferProviderFromUrl(url);
       $('providerHint').textContent = url && !core.sanitizeLotTarget(url)
         ? '链接格式无效，请检查' : parsed.providerLabel;
+      const invalid = Boolean(url && !core.sanitizeLotTarget(url));
+      $('providerHint').classList.toggle('field-error', invalid);
+      if (invalid) $('inputUrl').setAttribute('aria-invalid', 'true'); else $('inputUrl').removeAttribute('aria-invalid');
+    });
+    $('inputName').addEventListener('input', () => {
+      $('inputName').removeAttribute('aria-invalid');
+      $('inputNameError').classList.add('hidden');
     });
     $('inputUrl').addEventListener('blur', () => {
       const parsed = core.inferProviderFromUrl($('inputUrl').value);
@@ -1536,10 +1735,12 @@
       const name = $('inputName').value.trim();
       const rawUrl = $('inputUrl').value.trim();
       const qrContent = core.sanitizeLotTarget(rawUrl);
-      if (!name) { showToast('请填写停车场名称'); return; }
+      if (!name) { fieldError('inputName', '请填写停车场名称'); return; }
       const original = state.lots.find((lot) => lot._id === state.editingLotId);
-      if ((rawUrl && !qrContent) || (!qrContent && (!original || !original.fallbackImage))) { showToast('请填写有效的缴费链接或小程序链接'); $('inputUrl').focus(); return; }
-      if (qrContent && state.lots.some((lot) => lot._id !== state.editingLotId && core.sanitizeLotTarget(lot.qrContent) === qrContent)) { showToast('该缴费链接已经添加'); return; }
+      if (state.editingLotId && !original) { showToast('该停车场已在其他窗口删除，请关闭后重新添加'); return; }
+      if ((rawUrl && !qrContent) || (!qrContent && (!original || !original.fallbackImage))) { fieldError('inputUrl', '请填写有效的缴费链接或小程序链接'); return; }
+      if (qrContent && state.lots.some((lot) => lot._id !== state.editingLotId && core.sanitizeLotTarget(lot.qrContent) === qrContent)) { fieldError('inputUrl', '该缴费链接已经添加'); return; }
+      if ((state.pendingBatch.length || state.batchBusy) && !window.confirm('还有未添加的相册停车码，是否保存当前手动填写的停车场并放弃相册内容？')) return;
       const parsed = core.inferProviderFromUrl(qrContent);
       if (qrContent && (!original || qrContent !== core.sanitizeLotTarget(original.qrContent))) {
         state.formProvider = parsed.provider;
@@ -1555,7 +1756,8 @@
       if (state.editingLotId) {
         const idx = state.lots.findIndex((x) => x._id === state.editingLotId);
         if (idx >= 0) {
-          state.lots[idx] = Object.assign({}, state.lots[idx], {
+          const next = state.lots.slice();
+          next[idx] = Object.assign({}, state.lots[idx], {
             name,
             qrContent,
             fallbackImage: qrContent && qrContent !== state.lots[idx].qrContent ? '' : state.lots[idx].fallbackImage,
@@ -1565,10 +1767,11 @@
             location: state.formLocation,
             updatedAt: Date.now()
           });
-          saveLots();
+          if (!commitLots(next)) return;
+          selectSavedLot(next[idx]._id);
         }
       } else {
-        upsertLots([{
+        const result = upsertLots([{
           name,
           qrContent,
           provider: state.formProvider,
@@ -1576,6 +1779,8 @@
           capabilities: state.formCapabilities,
           location: state.formLocation
         }]);
+        if (!result.ok) return;
+        selectSavedLot(result.firstId);
       }
 
       $('addSheetMask').classList.add('hidden');
@@ -1586,27 +1791,48 @@
     $('deleteLotBtn').addEventListener('click', () => {
       if (!state.editingLotId) return;
       const target = state.lots.find((x) => x._id === state.editingLotId);
-      if (target && !window.confirm(`确定删除「${target.name}」？`)) return;
-      if (target) {
-        const dismissed = loadDismissedSeeds();
-        dismissed.add(core.lotKey(target));
-        if (target._id) dismissed.add(target._id);
-        const seed = core.SEED_LOTS.find((s) => s._id === target._id || core.lotKey(s) === core.lotKey(target));
-        if (seed) dismissed.add(core.lotKey(seed));
-        saveDismissedSeeds(dismissed);
-      }
-      state.lots = state.lots.filter((x) => x._id !== state.editingLotId);
+      if (!target || !window.confirm(`确定删除「${target.name}」？`)) return;
+      const oldIndex = state.lots.indexOf(target);
+      const wasPinned = state.pinnedId === target._id;
+      const dismissed = loadDismissedSeeds();
+      const keys = [core.lotKey(target), target._id];
+      const seed = core.SEED_LOTS.find((s) => s._id === target._id || core.lotKey(s) === core.lotKey(target));
+      if (seed) keys.push(core.lotKey(seed));
+      const newlyDismissed = keys.filter(key => key && !dismissed.has(key));
+      if (!commitLots(state.lots.filter(x => x._id !== target._id))) return;
+      newlyDismissed.forEach(key => dismissed.add(key));
+      saveDismissedSeeds(dismissed);
+      if (state.recommendation?.id === target._id) state.recommendation = null;
       if (state.pinnedId === state.editingLotId) {
-        state.pinnedId = '';
+        state.pinnedId = state.lots[Math.min(oldIndex, state.lots.length - 1)]?._id || '';
         savePinned();
       }
-      saveLots();
       $('addSheetMask').classList.add('hidden');
-      showToast('停车场已删除');
       renderLots();
+      offerUndo(`已删除「${target.name}」`, () => {
+        if (state.lots.some(lot => lot._id === target._id || core.lotKey(lot) === core.lotKey(target))) { showToast('该停车场已存在'); return true; }
+        const next = state.lots.slice();
+        next.splice(Math.min(oldIndex, next.length), 0, target);
+        if (!commitLots(next)) return false;
+        const current = loadDismissedSeeds(); newlyDismissed.forEach(key => current.delete(key)); saveDismissedSeeds(current);
+        if (wasPinned) selectSavedLot(target._id);
+        renderLots();
+        showToast('已撤销删除');
+        return true;
+      });
     });
 
-    $('closeFallbackBtn').addEventListener('click', () => $('fallbackModalMask').classList.add('hidden'));
+    $('undoBtn').addEventListener('click', () => { if (undoAction && undoAction() !== false) closeUndo(); });
+    $('undoDismissBtn').addEventListener('click', closeUndo);
+
+    $('closeFallbackBtn').addEventListener('click', () => { $('fallbackModalMask').classList.add('hidden'); state.payOpening = false; });
+    $('fallbackOpenBtn').addEventListener('click', () => {
+      const lot = state.fallbackLot;
+      if (!lot) return;
+      $('fallbackModalMask').classList.add('hidden');
+      state.payOpening = false;
+      openLotPay(lot);
+    });
     $('installClose').addEventListener('click', () => {
       localStorage.setItem(KEY_INSTALL_DISMISSED, '1');
       $('installBar').classList.add('hidden');
@@ -1653,24 +1879,32 @@
       if (!activeDialog && next) returnFocus = document.activeElement;
       activeDialog = next;
       document.body.classList.toggle('dialog-open', Boolean(next));
-      $('coverflow').inert = Boolean(next);
+      document.querySelector('.page').inert = Boolean(next);
+      dialogs.forEach(dialog => {
+        dialog.inert = dialog !== next;
+        dialog.setAttribute('aria-hidden', String(dialog !== next));
+      });
       if (next) {
         const close = next.querySelector('button');
         if (close) close.focus({ preventScroll: true });
-      } else if (returnFocus && document.contains(returnFocus)) {
+      } else if (returnFocus && document.contains(returnFocus) && !returnFocus.disabled) {
         returnFocus.focus({ preventScroll: true });
+      } else {
+        (document.querySelector('.cover-card.is-active .cover-pay') || $('addBtn')).focus({ preventScroll: true });
       }
     };
     dialogs.forEach((dialog) => {
       dialog.setAttribute('role', 'dialog');
       dialog.setAttribute('aria-modal', 'true');
+      dialog.inert = true;
+      dialog.setAttribute('aria-hidden', 'true');
       const title = dialog.querySelector('.sheet-title, .pk-title, .modal-title');
       if (title) {
         if (!title.id) title.id = dialog.id + 'Title';
         dialog.setAttribute('aria-labelledby', title.id);
       }
       dialog.addEventListener('click', (e) => {
-        if (e.target === dialog) dialog.classList.add('hidden');
+        if (e.target === dialog) { if (dialog.id === 'addSheetMask') requestCloseForm(); else dialog.classList.add('hidden'); }
       });
       new MutationObserver(syncDialog).observe(dialog, { attributes: true, attributeFilter: ['class'] });
     });
@@ -1678,11 +1912,11 @@
       if (!activeDialog) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        activeDialog.classList.add('hidden');
+        if (activeDialog.id === 'addSheetMask') requestCloseForm(); else activeDialog.classList.add('hidden');
       }
       if (e.key !== 'Tab') return;
       const items = Array.from(activeDialog.querySelectorAll('button, input:not([type="file"]), select, textarea, a[href]'))
-        .filter((item) => !item.disabled && !item.hidden && item.getClientRects().length);
+        .filter((item) => !item.disabled && !item.hidden && item.tabIndex >= 0 && item.getClientRects().length);
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1];
       if (e.shiftKey && (document.activeElement === first || !activeDialog.contains(document.activeElement))) {
@@ -1695,6 +1929,7 @@
     // Update automatic appearance only when returning; no payment requests.
     const onReturn = () => {
       if (document.hidden) return;
+      state.payOpening = false;
       if (state.themeMode === 'auto') applyTheme();
 
     };
@@ -1708,8 +1943,9 @@
         applyTheme();
         return;
       }
-      if (!event.key || ![KEY_LOTS, KEY_PLATES, KEY_PRIMARY, KEY_PINNED, KEY_DISMISSED_SEEDS].includes(event.key)) return;
+      if (event.key && ![KEY_LOTS, KEY_PLATES, KEY_PRIMARY, KEY_PINNED, KEY_DISMISSED_SEEDS, KEY_SMART].includes(event.key)) return;
       loadStorage();
+      if (!state.smartEnabled || !state.lots.some(lot => lot._id === state.recommendation?.id)) state.recommendation = null;
       renderPlatePill();
       
       renderLots();
