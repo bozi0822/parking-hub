@@ -1426,6 +1426,7 @@
       initial: existing ? state.formLocation : nearby || {latitude:23.1291,longitude:113.2644},
       initialHint: nearby ? '从已知位置附近开始，选择停车场入口。' : '默认从广州开始，可查找其他城市。',
       existing, label: state.formLocationLabel, theme: document.documentElement.dataset.theme,
+      places: state.lots.map(lot => ({name:lot.name, label:lot.locationLabel, location:lot.location})),
       onConfirm: (location, name) => {
         if (session !== state.formSession || $('addSheetMask').classList.contains('hidden')) return;
         state.formLocationRequest++;

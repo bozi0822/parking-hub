@@ -1,0 +1,54 @@
+name: Map connectivity check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'js/map-picker.js'
+      - 'vendor/leaflet.js'
+      - 'vendor/leaflet.css'
+      - '.github/workflows/map-health.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  map-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shipped assets
+        run: |
+          node --check js/map-picker.js
+          node tests/core.test.js
+          python3 - <<'PY'
+          import hashlib, base64
+          for path, expected in [('vendor/leaflet.js', '20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='), ('vendor/leaflet.css', 'p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=')]:
+              actual = base64.b64encode(hashlib.sha256(open(path, 'rb').read()).digest()).decode()
+              assert actual == expected, path
+              print(path, 'integrity OK')
+          PY
+      - name: Check live tile endpoints (one tile per source)
+        shell: bash
+        run: |
+          # Probe a fixed public city-centre tile only when map code changes or
+          # when explicitly dispatched. Never prefetch a region or store tiles.
+          set -u
+          ok=0
+          for entry in 'standard|https://tile.openstreetmap.org/12/3336/1777.png' 'backup|https://a.tile.openstreetmap.fr/hot/12/3336/1777.png'; do
+            name="${entry%%|*}"
+            url="${entry#*|}"
+            image="$RUNNER_TEMP/parking-hub-${name}.png"
+            if curl --fail --silent --show-error --max-time 20 --user-agent 'ParkingHub/1.0 connectivity check (https://github.com/bozi0822/parking-hub)' --referer 'https://bozi0822.github.io/parking-hub/' --output "$image" "$url" && python3 -c 'import sys; assert open(sys.argv[1], "rb").read(8)==b"\x89PNG\r\n\x1a\n"' "$image"; then
+              echo "${name}: live PNG returned successfully"
+              ok=$((ok+1))
+            else
+              echo "::warning::${name} tile endpoint did not return a PNG"
+            fi
+          done
+          if [ "$ok" -eq 0 ]; then
+            echo 'Neither map service was reachable from this GitHub runner.'
+            exit 1
+          fi

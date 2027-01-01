@@ -11,7 +11,8 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20270101f">
+  <link rel="stylesheet" href="./vendor/leaflet.css?v=1.9.4">
+  <link rel="stylesheet" href="./style.css?v=20270102a">
   <script>
     (function () {
       try {
@@ -247,14 +248,15 @@
   <div id="mapMask" class="map-mask hidden">
     <section class="map-panel">
       <header class="map-head"><button type="button" id="mapCancelBtn" class="map-icon-btn" aria-label="取消地图选点">×</button><h2 class="modal-title">选择停车场位置</h2><button type="button" id="mapHereBtn" class="map-icon-btn" aria-label="跳转到当前位置" title="当前位置">◎</button></header>
-      <form id="mapSearchForm" class="map-search" role="search"><input id="mapSearchInput" class="input" aria-label="跳转城市或查找当前地图地点" placeholder="输入城市或当前地图地点" autocomplete="off" maxlength="80"><button id="mapSearchBtn" type="submit" class="map-action">查找</button></form>
+      <form id="mapSearchForm" class="map-search" role="search"><input id="mapSearchInput" class="input" aria-label="跳转城市或查找已保存停车场" placeholder="输入城市或已保存停车场" autocomplete="off" maxlength="80"><button id="mapSearchBtn" type="submit" class="map-action">查找</button></form>
       <div class="map-stage">
         <div id="mapSurface" class="map-surface" aria-label="停车场位置地图"></div>
         <div id="mapPin" class="map-center-pin hidden" aria-hidden="true"><svg viewBox="0 0 36 46"><path d="M18 1C8.6 1 2 8.2 2 17.2 2 28 18 45 18 45s16-17 16-27.8C34 8.2 27.4 1 18 1Z" fill="currentColor" stroke="white" stroke-width="2"/><circle cx="18" cy="17" r="5.5" fill="white"/></svg></div>
         <div id="mapZoom" class="map-zoom hidden"><button id="mapZoomIn" type="button" aria-label="放大地图">+</button><button id="mapZoomOut" type="button" aria-label="缩小地图">−</button></div>
         <div id="mapSearchResults" class="map-results hidden" aria-label="地图查找结果"></div>
-        <div id="mapLoadStatus" class="map-load"><span id="mapLoadText" role="status">正在加载地图…</span><button id="mapRetryBtn" class="map-action hidden" type="button">重试</button><button id="mapFallbackBtn" class="map-action hidden" type="button">改用地址或链接</button></div>
-        <div class="map-attribution"><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
+        <button id="mapLayerBtn" type="button" class="map-layer-btn hidden" aria-label="切换底图">标准地图 ⇄</button>
+        <div id="mapLoadStatus" class="map-load" data-state="loading"><span id="mapLoadText" role="status">正在加载地图…</span><button id="mapRetryBtn" class="map-action hidden" type="button">重新连接</button><button id="mapFallbackBtn" class="map-action hidden" type="button">改用地址或链接</button></div>
+        <div id="mapAttribution" class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
       </div>
       <footer class="map-foot"><p id="mapSelectionText" role="status">点击或拖动地图选择停车场入口。</p><button id="mapConfirmBtn" type="button" class="btn-primary" disabled>确认此位置</button></footer>
     </section>
@@ -289,10 +291,11 @@
   </div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20270101f"></script>
-  <script src="./js/qr-batch.js?v=20270101f"></script>
-  <script src="./js/map-picker.js?v=20270101f"></script>
-  <script src="./js/app.js?v=20270101f"></script>
+  <script src="./vendor/leaflet.js?v=1.9.4"></script>
+  <script src="./js/core.js?v=20270102a"></script>
+  <script src="./js/qr-batch.js?v=20270102a"></script>
+  <script src="./js/map-picker.js?v=20270102a"></script>
+  <script src="./js/app.js?v=20270102a"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

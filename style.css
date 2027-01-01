@@ -4953,6 +4953,21 @@ html[data-theme="dark"] .map-results { background: #283452; }
 .map-foot p { min-height: 17px; margin: 0; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
 .map-foot .btn-primary { margin: 0; min-height: 44px; width: 100%; }
 .map-panel button:disabled { opacity: .48; cursor: not-allowed; }
+.map-surface { z-index: 0; background: #e0e7ec; }
+.map-surface .leaflet-tile { filter: none; }
+html[data-theme="dark"] .map-surface { background: #1a2434; }
+html[data-theme="dark"] .map-surface .leaflet-tile-pane { filter: invert(.87) hue-rotate(180deg) saturate(.72) brightness(.85); }
+.map-center-pin { z-index: 1; }
+.map-zoom { z-index: 2; }
+.map-layer-btn { position: absolute; z-index: 6; left: 8px; bottom: 28px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--picker-border); border-radius: 10px; background: #f6f9ff; color: #16467d; font: inherit; font-size: 11px; font-weight: 700; box-shadow: var(--shadow-sm); }
+html[data-theme="dark"] .map-layer-btn { background: #273452; color: #e3e9ff; }
+.map-load { z-index: 4; padding-bottom: 36px; }
+.map-load[data-state="loading"]::before { content: ''; display: block; width: 22px; height: 22px; border: 2px solid var(--picker-border); border-top-color: var(--picker-accent); border-radius: 50%; animation: ptr-spin .8s linear infinite; }
+.map-attribution { z-index: 7; }
+.map-results { z-index: 8; }
+.map-results a { display: block; padding: 10px 8px; color: var(--picker-accent); font-size: 12px; font-weight: 700; text-decoration: none; }
+.map-results p { color: var(--picker-ink); opacity: .8; font-size: 11px; line-height: 1.35; margin: 0 8px 5px; }
+@media (prefers-reduced-motion: reduce) { .map-load[data-state="loading"]::before { animation: none; } }
 @media (max-height: 440px) and (orientation: landscape) { .map-panel { width: min(100%,780px); gap: 4px; padding: 6px; border-radius: 12px; } .map-head h2 { font-size: 14px; } .map-head .map-icon-btn, .map-search .map-action, .map-search .input, .map-foot .btn-primary { min-height: 32px; } }
 @media (prefers-reduced-motion: reduce) { .map-panel { animation: none; } .loc-main-btn,.loc-alt-btn,.loc-alt-btn svg,.map-panel button { transition: none; } }
 textarea[aria-invalid="true"] { border-color: #c9404c !important; box-shadow: 0 0 0 2px rgba(201,64,76,.15); }
