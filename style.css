@@ -5184,3 +5184,214 @@ html[data-theme="dark"] .page .cover-dot.is-active::after { background: linear-g
 @media (prefers-reduced-motion: reduce) {
   .page .cover-dot::after { transition: none; }
 }
+
+/* Calm home surface: larger, separated controls and a single soft parking
+   card, rather than nested glass borders, strong glow and tiny header text. */
+:root {
+  --home-ink: #203047;
+  --home-muted: #62748b;
+  --home-surface: #fdfefe;
+  --home-secondary: #edf3fa;
+  --home-border: #dce4ef;
+  --home-accent: #2764bd;
+  --home-tint: #e7eefc;
+  --home-primary: linear-gradient(140deg,#3971d1,#2059bb);
+  --home-menu: #fbfdff;
+  --home-soft-shadow: 0 3px 12px rgba(64,89,122,.06);
+  --home-card-shadow: 0 8px 23px -12px rgba(51,79,117,.24);
+}
+html[data-theme="dark"] {
+  --home-ink: #eef3fb;
+  --home-muted: #b0bed2;
+  --home-surface: #1d2a3d;
+  --home-secondary: #243249;
+  --home-border: rgba(181,200,229,.16);
+  --home-accent: #b5c5ff;
+  --home-tint: rgba(135,153,236,.17);
+  --home-primary: linear-gradient(140deg,#6577df,#5067c8);
+  --home-menu: #1e2a3d;
+  --home-soft-shadow: 0 3px 12px rgba(0,0,0,.12);
+  --home-card-shadow: 0 9px 25px -15px rgba(0,0,0,.44);
+}
+html { background: #f4f7fb; }
+body { background: radial-gradient(85% 48% at 6% 0%,rgba(196,216,247,.34),transparent 75%),linear-gradient(180deg,#f4f7fb,#eef3f8); }
+.page::before { background: radial-gradient(circle at 14% 5%,rgba(125,166,229,.07),transparent 45%); }
+html[data-theme="dark"] { background: #101827; }
+html[data-theme="dark"] body { background: radial-gradient(100% 54% at 0% -7%,rgba(65,89,151,.24),transparent 72%),radial-gradient(75% 50% at 100% 9%,rgba(46,117,146,.11),transparent 70%),linear-gradient(180deg,#101827,#0d1523); }
+html[data-theme="dark"] .page::before { background: radial-gradient(circle at 14% 10%,rgba(82,105,173,.09),transparent 45%); }
+.page {
+  gap: 11px;
+  padding: calc(var(--safe-top) + 11px) clamp(11px,3.7vw,18px) calc(var(--safe-bottom) + 8px);
+}
+.page .top-bar, html[data-theme="dark"] .page .top-bar {
+  min-height: 52px; padding: 0 1px; gap: 8px;
+  border: 0; background: transparent; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.page .brand-lockup { gap: 9px; flex-shrink: 0; }
+.page .brand-mark, html[data-theme="dark"] .page .brand-mark {
+  width: 43px; height: 43px; flex: none; border-radius: 14px;
+  font-size: 25px; background: var(--home-primary); color: white;
+  border: 1px solid rgba(255,255,255,.18); box-shadow: var(--home-soft-shadow);
+}
+.page .brand-name, html[data-theme="dark"] .page .brand-name {
+  color: var(--home-ink); font-size: 21px; font-weight: 790; letter-spacing: .2px; line-height: 1.2; white-space: nowrap;
+}
+.page .top-actions { gap: 7px; }
+.page .top-actions button { width: 46px; height: 46px; flex: none; border-radius: 15px; }
+.page .top-actions .icon-btn, html[data-theme="dark"] .page .top-actions .icon-btn {
+  color: var(--home-ink); background: var(--home-surface); border: 1px solid var(--home-border);
+  box-shadow: var(--home-soft-shadow); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.page .top-actions .icon-btn svg, .page .top-actions .add-btn svg { width: 23px; height: 23px; }
+.page #smartBtn[aria-pressed="true"], html[data-theme="dark"] .page #smartBtn[aria-pressed="true"] {
+  color: var(--home-accent); background: var(--home-tint); border-color: color-mix(in srgb,var(--home-accent) 35%,var(--home-border)); box-shadow: none;
+}
+.page .add-btn, html[data-theme="dark"] .page .add-btn {
+  background: var(--home-primary); color: white; border: 1px solid rgba(255,255,255,.18); box-shadow: var(--home-soft-shadow);
+}
+.page .control-strip { min-height: 48px; gap: 13px; }
+.page .plate-pill, html[data-theme="dark"] .page .plate-pill {
+  min-height: 48px; max-width: 75%; padding: 8px 15px; gap: 10px; border-radius: 15px;
+  background: var(--home-surface); border: 1px solid var(--home-border); box-shadow: var(--home-soft-shadow);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.page .plate-text, html[data-theme="dark"] .page .plate-text { color: var(--home-ink); font-size: 17px; font-weight: 720; letter-spacing: .2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page .plate-dot { width: 9px; height: 9px; flex: none; }
+.page .plate-arrow { width: 18px; height: 18px; flex: none; stroke: var(--home-muted); }
+.page .lot-total { color: var(--home-muted); font-size: 14px; opacity: 1; padding: 0 3px; font-weight: 650; }
+.page .lot-picker { gap: 10px; max-width: none; }
+.page .lot-select-trigger, .page .lot-picker .nearby-btn,
+html[data-theme="dark"] .page .lot-select-trigger, html[data-theme="dark"] .page .lot-picker .nearby-btn {
+  min-height: 52px; border-radius: 15px; font-size: 15px; line-height: 1.3;
+  background: var(--home-surface); color: var(--home-ink); border: 1px solid var(--home-border);
+  box-shadow: var(--home-soft-shadow); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.page .lot-select-trigger { padding: 9px 39px 9px 14px; font-weight: 700; }
+.page .lot-select-arrow { right: 12px; width: 21px; height: 21px; stroke: var(--home-muted); }
+.page .lot-picker .nearby-btn, html[data-theme="dark"] .page .lot-picker .nearby-btn { color: var(--home-accent); padding: 9px 13px; font-weight: 700; background: var(--home-secondary); }
+.page .lot-select-trigger[aria-expanded="true"], .page .lot-picker .nearby-btn[aria-pressed="true"] { border-color: var(--home-accent); }
+.page .lot-menu, html[data-theme="dark"] .page .lot-menu {
+  background: var(--home-menu); color: var(--home-ink); border-color: var(--home-border);
+  border-radius: 17px; padding: 6px; box-shadow: 0 12px 32px rgba(15,28,48,.20);
+}
+.page .lot-option { min-height: 48px; font-size: 15px; padding: 10px 12px; }
+.page .lot-option.is-selected, html[data-theme="dark"] .page .lot-option.is-selected { color: var(--home-accent); background: var(--home-tint); border-color: transparent; }
+
+/* The selected card sits naturally inside the same design system as the
+   header. Preserve a little hue per parking lot, but never a second border,
+   fake stacked plate or bright edge glow. */
+.page .coverflow { gap: 5px; }
+.page .coverflow::before, html[data-theme="dark"] .page .coverflow::before { background: none; }
+.page .cover-card { width: calc(100% - 8px); }
+.page .cover-card::before, .page .cover-card.is-active::before { content: none; opacity: 0; }
+.page .cover-card.theme-0 .cover-sleeve { --home-card-a: #fefeff; --home-card-b: #f1f6fc; }
+.page .cover-card.theme-1 .cover-sleeve { --home-card-a: #fefeff; --home-card-b: #f4f3fc; }
+.page .cover-card.theme-2 .cover-sleeve { --home-card-a: #fffeff; --home-card-b: #f7f2f8; }
+.page .cover-card.theme-3 .cover-sleeve { --home-card-a: #fefeff; --home-card-b: #eff6f8; }
+html[data-theme="dark"] .page .cover-card.theme-0 .cover-sleeve { --home-card-a: #202e44; --home-card-b: #192538; }
+html[data-theme="dark"] .page .cover-card.theme-1 .cover-sleeve { --home-card-a: #292c45; --home-card-b: #20263b; }
+html[data-theme="dark"] .page .cover-card.theme-2 .cover-sleeve { --home-card-a: #30283e; --home-card-b: #242437; }
+html[data-theme="dark"] .page .cover-card.theme-3 .cover-sleeve { --home-card-a: #21343f; --home-card-b: #1a2836; }
+.page .cover-sleeve, .page .cover-card.is-active .cover-sleeve,
+html[data-theme="dark"] .page .cover-sleeve, html[data-theme="dark"] .page .cover-card.is-active .cover-sleeve {
+  background: linear-gradient(155deg,var(--home-card-a,var(--home-surface)),var(--home-card-b,var(--home-secondary)));
+  color: var(--home-ink); border: 1px solid var(--home-border); border-radius: 25px;
+  box-shadow: var(--home-card-shadow); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.page .cover-sleeve::before, .page .cover-sleeve::after,
+html[data-theme="dark"] .page .cover-sleeve::before, html[data-theme="dark"] .page .cover-sleeve::after { content: none; }
+.page .cover-card:not(.is-active) .cover-sleeve { filter: saturate(.8); }
+.page .cover-name, html[data-theme="dark"] .page .cover-name { color: var(--home-ink); font-weight: 790; letter-spacing: -.2px; text-shadow: none; }
+.page .cover-sub, .page .cover-meta, .page .cover-status-label,
+html[data-theme="dark"] .page .cover-sub, html[data-theme="dark"] .page .cover-meta, html[data-theme="dark"] .page .cover-status-label { color: var(--home-muted); }
+.page .cover-status-value, html[data-theme="dark"] .page .cover-status-value { color: var(--home-ink); font-weight: 720; }
+.page .cover-pin-tag, .page .cover-card.is-active .cover-pin-tag,
+html[data-theme="dark"] .page .cover-pin-tag, html[data-theme="dark"] .page .cover-card.is-active .cover-pin-tag {
+  background: transparent; color: var(--home-accent); border: 0; box-shadow: none;
+  padding: 2px 0; gap: 6px; min-height: 21px; font-weight: 700; line-height: 1.3;
+}
+.page .cover-pin-tag::before { content: ''; width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; opacity: .75; }
+.page .cover-pin-tag.is-recommended, html[data-theme="dark"] .page .cover-pin-tag.is-recommended { color: #387c71; }
+html[data-theme="dark"] .page .cover-pin-tag.is-recommended { color: #9ee1ca; }
+.page .cover-thumb, html[data-theme="dark"] .page .cover-thumb {
+  background: #fafcfe; padding: clamp(4px,1.8cqw,9px); border-radius: clamp(15px,6.3cqw,23px);
+  border: 1px solid rgba(119,147,178,.15); box-shadow: 0 5px 18px rgba(12,27,47,.14);
+}
+.page .cover-thumb img { border-radius: clamp(7px,3.4cqw,14px); }
+.page .cover-tool, html[data-theme="dark"] .page .cover-tool {
+  color: var(--home-ink); background: var(--home-secondary); border: 1px solid var(--home-border);
+  box-shadow: none; border-radius: 15px;
+}
+.page .cover-tool-label { font-size: 12px; line-height: 1.12; font-weight: 650; }
+.page .cover-pay, html[data-theme="dark"] .page .cover-pay { background: var(--home-primary); color: #fff; border: 1px solid rgba(255,255,255,.16); border-radius: 16px; font-weight: 780; box-shadow: 0 5px 13px rgba(38,73,153,.18); }
+.page .cover-pay.is-hot, html[data-theme="dark"] .page .cover-pay.is-hot { background: linear-gradient(135deg,#ffcf7a,#f59e0b); color: #2a1804; }
+.page .cover-nav, html[data-theme="dark"] .page .cover-nav { background: var(--home-surface); color: var(--home-ink); border: 1px solid var(--home-border); box-shadow: none; }
+.page .cover-count, .page .list-foot-hint, html[data-theme="dark"] .page .cover-count, html[data-theme="dark"] .page .list-foot-hint { color: var(--home-muted); }
+.page .cover-count { font-size: 14px; }
+.page .cover-dot.is-active::after, html[data-theme="dark"] .page .cover-dot.is-active::after { background: var(--home-primary); }
+
+/* The normal phone receives visibly more room; only genuinely short screens
+   slightly tighten the header so the QR remains useful and the page fits. */
+@media (orientation: portrait) and (max-height: 720px) {
+  .page { gap: 9px; padding-block-start: calc(var(--safe-top) + 9px); }
+  .page .top-bar, html[data-theme="dark"] .page .top-bar { min-height: 49px; }
+  .page .control-strip, .page .plate-pill, html[data-theme="dark"] .page .plate-pill { min-height: 45px; }
+  .page .lot-select-trigger, .page .lot-picker .nearby-btn,
+  html[data-theme="dark"] .page .lot-select-trigger, html[data-theme="dark"] .page .lot-picker .nearby-btn { min-height: 48px; }
+}
+@media (max-width: 370px) {
+  .page { padding-inline: 10px; gap: 8px; }
+  .page .brand-lockup { gap: 6px; }
+  .page .brand-mark, html[data-theme="dark"] .page .brand-mark { width: 37px; height: 37px; font-size: 22px; border-radius: 12px; }
+  .page .brand-name, html[data-theme="dark"] .page .brand-name { font-size: 18px; }
+  .page .top-actions { gap: 4px; }
+  .page .top-actions button { width: 44px; height: 44px; border-radius: 13px; }
+  .page .top-actions .icon-btn svg, .page .top-actions .add-btn svg { width: 21px; height: 21px; }
+  .page .plate-pill, html[data-theme="dark"] .page .plate-pill { padding-inline: 12px; gap: 8px; }
+  .page .plate-text, html[data-theme="dark"] .page .plate-text { font-size: 16px; }
+  .page .lot-total { font-size: 13px; }
+  .page .lot-picker { gap: 8px; }
+  .page .lot-select-trigger, .page .lot-picker .nearby-btn,
+  html[data-theme="dark"] .page .lot-select-trigger, html[data-theme="dark"] .page .lot-picker .nearby-btn { min-height: 47px; font-size: 14px; }
+  .page .lot-select-trigger { padding-left: 12px; padding-right: 34px; }
+  .page .lot-picker .nearby-btn, html[data-theme="dark"] .page .lot-picker .nearby-btn { padding-inline: 10px; }
+  .page .cover-tool-label { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 580px) {
+  .page { gap: 5px 10px; padding: calc(var(--safe-top) + 5px) 12px calc(var(--safe-bottom) + 5px); }
+  .page .top-bar, html[data-theme="dark"] .page .top-bar { min-height: 46px; }
+  .page .brand-mark, html[data-theme="dark"] .page .brand-mark { width: 35px; height: 35px; font-size: 21px; border-radius: 12px; }
+  .page .brand-name, html[data-theme="dark"] .page .brand-name { font-size: 18px; }
+  .page .top-actions { gap: 5px; }
+  .page .top-actions button { width: 41px; height: 42px; border-radius: 13px; }
+  .page .top-actions .icon-btn svg, .page .top-actions .add-btn svg { width: 21px; height: 21px; }
+  .page .control-strip { min-height: 44px; }
+  .page .plate-pill, html[data-theme="dark"] .page .plate-pill { min-height: 36px; padding-block: 5px; padding-inline: 10px; }
+  .page .plate-text, html[data-theme="dark"] .page .plate-text { font-size: 15px; }
+  .page .lot-total { font-size: 12px; }
+  .page .lot-select-trigger, .page .lot-picker .nearby-btn,
+  html[data-theme="dark"] .page .lot-select-trigger, html[data-theme="dark"] .page .lot-picker .nearby-btn { min-height: 44px; font-size: 14px; }
+  .page .lot-picker .nearby-btn, html[data-theme="dark"] .page .lot-picker .nearby-btn { padding-inline: 9px; }
+}
+@container (max-height: 300px) {
+  .page .cover-sleeve, .page .cover-card.is-active .cover-sleeve,
+  html[data-theme="dark"] .page .cover-sleeve, html[data-theme="dark"] .page .cover-card.is-active .cover-sleeve { border-radius: 22px; }
+  .page .cover-pin-tag, .page .cover-card.is-active .cover-pin-tag, html[data-theme="dark"] .page .cover-card.is-active .cover-pin-tag { min-height: 18px; font-size: 11px; padding-block: 1px; }
+  .page .cover-tool-label { font-size: 10.5px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 780px) {
+  .page .control-strip { gap: 3px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 580px) and (max-width: 823px) {
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .top-actions { gap: 4px; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .top-actions button { width: 37px; height: 40px; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .brand-lockup { gap: 5px; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .brand-name { font-size: 16px; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .brand-mark { width: 33px; height: 33px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 780px) and (max-width: 823px) {
+  .page .top-actions { gap: 4px; }
+  .page .top-actions button { width: 37px; }
+  .page .brand-lockup { gap: 5px; }
+}

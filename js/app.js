@@ -93,7 +93,7 @@
     if (root.dataset.theme !== effective) root.dataset.theme = effective;
     root.style.colorScheme = effective;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', effective === 'dark' ? '#070810' : '#f5f5f7');
+    if (meta) meta.setAttribute('content', effective === 'dark' ? '#101827' : '#f4f7fb');
 
     const btn = $('themeBtn');
     if (btn) {
@@ -568,15 +568,16 @@
       const card = cards[i];
       const d = i - pos;
       const abs = Math.abs(d);
-      if (abs > 2.4) {
+      // Fade neighbours completely at rest; they only appear during a swipe.
+      if (abs >= 1) {
         card.style.opacity = '0';
         card.style.pointerEvents = 'none';
         continue;
       }
-      card.style.pointerEvents = '';
+      card.style.pointerEvents = i === state.coverIndex ? '' : 'none';
       const x = d * spread;
       const scale = Math.max(0.7, 1 - Math.min(abs, 2.4) * 0.11);
-      const opacity = Math.max(0.03, 1 - Math.max(0, abs - 0.04) * 0.92);
+      const opacity = Math.max(0, 1 - abs * abs);
       card.style.transform = `translate3d(-50%, -50%, 0) translateX(${x.toFixed(2)}px) scale(${scale.toFixed(3)})`;
       card.style.opacity = opacity.toFixed(3);
     }
@@ -595,10 +596,10 @@
         tag.classList.toggle('is-recommended', Boolean(recommended));
         tag.title = recommended ? state.recommendation.reason : '';
       }
-      const visible = Math.abs(index - state.coverIndex) <= 2;
+      const visible = active;
       card.setAttribute('aria-hidden', visible ? 'false' : 'true');
       card.querySelectorAll('button').forEach((btn) => { btn.tabIndex = active ? 0 : -1; btn.disabled = !active; });
-      card.tabIndex = !active && visible ? 0 : -1;
+      card.tabIndex = -1;
       card.setAttribute('aria-label', active ? `${state.coverLots[index].name}，当前停车场，点击打开缴费` : `切换到${state.coverLots[index].name}`);
       if (active) {
         card.removeAttribute('role');

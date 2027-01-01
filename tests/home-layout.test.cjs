@@ -15,7 +15,12 @@ async function measure(p) {
     const a = '.cover-card.is-active ';
     const get=s=>rect(a+s);
     return {view:{x:0,y:0,r:innerWidth,b:innerHeight},scroll:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
-      page:rect('.page'),head:rect('.top-bar'),picker:rect('#lotPicker'),stage:rect('#coverStage'),card:rect('.cover-card.is-active'),
+      page:rect('.page'),head:rect('.top-bar'),brand:rect('.brand-lockup'),topActions:rect('.top-actions'),
+      buttons:['#themeBtn','#smartBtn','#shareBtn','#addBtn'].map(rect),
+      controls:rect('.control-strip'),plate:rect('#plateBtn'),total:rect('#statusLeft'),
+      picker:rect('#lotPicker'),select:rect('#lotPickerBtn'),sort:rect('#nearbyBtn'),stage:rect('#coverStage'),card:rect('.cover-card.is-active'),
+      otherCards:Array.from(document.querySelectorAll('.cover-card:not(.is-active)')).map(el=>({opacity:Number(getComputedStyle(el).opacity),hidden:el.getAttribute('aria-hidden'),tab:el.tabIndex})),
+      innerFrame:getComputedStyle(document.querySelector(a+'.cover-sleeve'),'::after').content,
       body:get('.cover-body'),info:get('.cover-info'),qr:get('.cover-thumb'),name:get('.cover-name'),tag:get('.cover-pin-tag'),sub:get('.cover-sub'),
       mode:get('.cover-status-value'),actions:get('.cover-actions'),pay:get('.cover-pay'),tool1:get('.cover-tool:first-child'),tool2:get('.cover-tool:last-child'),
       prev:rect('#coverPrev'),next:rect('#coverNext'),foot:rect('#footHint')};
@@ -34,6 +39,18 @@ function validate(m, context) {
   assert.ok(separate(m.card,m.prev)&&separate(m.card,m.next),context+' pager overlaps card');
   for(const k of ['pay','tool1','tool2','prev','next']) assert.ok(m[k].h>=43.5&&m[k].w>=43.5,context+' small hit area '+k);
   assert.ok(Math.abs(m.qr.w-m.qr.h)<1.1,context+' QR must remain square');
+  for(const r of [m.brand,m.topActions,...m.buttons]) assert.ok(inside(r,m.head),context+' header item clipped');
+  assert.ok(separate(m.brand,m.topActions),context+' brand and buttons overlap');
+  m.buttons.slice(1).forEach((r,i)=>assert.ok(r.x-m.buttons[i].r>=3,context+' header buttons too close'));
+  for(const k of ['plate','total']) assert.ok(inside(m[k],m.controls),context+' '+k+' clipped');
+  assert.ok(separate(m.plate,m.total),context+' plate and count overlap');
+  assert.ok(inside(m.select,m.picker)&&inside(m.sort,m.picker)&&separate(m.select,m.sort),context+' picker controls overlap');
+  if(m.view.b>=m.view.r) {
+    for(const r of [...m.buttons,m.plate,m.select,m.sort]) assert.ok(r.h>=43.5&&r.w>=43.5,context+' compact touch target');
+    assert.ok(m.controls.y-m.head.b>=7&&m.picker.y-m.controls.b>=7,context+' not enough breathing room');
+  }
+  assert.ok(m.otherCards.every(card=>card.opacity===0&&card.hidden==='true'&&card.tab===-1),context+' stray neighbour cards');
+  assert.equal(m.innerFrame,'none',context+' doubled card border');
 }
 
 (async()=>{
