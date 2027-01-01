@@ -4978,3 +4978,209 @@ html[data-theme="dark"] textarea[aria-invalid="true"] { border-color: #f78187 !i
   .loc-coord-options { gap: 5px; }
   .loc-coord-options .input { padding-inline: 5px; font-size: 12px; }
 }
+
+/* Screen-first home: the card consumes the remaining viewport, not a fixed
+   422px card inside a centred 480px showcase.  The QR zone measures its own
+   allocation so it stays large and square even when an optional banner opens. */
+.page {
+  max-width: 660px;
+  gap: 7px;
+  padding: calc(var(--safe-top) + 7px) clamp(9px, 3.2vw, 15px) calc(var(--safe-bottom) + 6px);
+}
+.page .top-bar { padding: 5px 7px; min-height: 48px; }
+.page .control-strip { min-height: 42px; }
+.page .lot-picker { gap: 8px; max-width: none; }
+.page .lot-select-trigger, .page .nearby-btn { font-size: 14px; }
+.page .coverflow { justify-content: stretch; gap: 4px; margin: 0 -4px; overflow: hidden; }
+.page .cover-showcase { flex: 1; min-height: 0; max-height: none; }
+.page .cover-stage { flex: 1; min-height: 0; width: 100%; height: auto; container-type: size; }
+.page .cover-card { width: calc(100% - 12px); height: calc(100% - 8px); max-width: none; max-height: none; }
+.page .cover-sleeve {
+  --card-pad: clamp(12px, 4.5cqw, 25px);
+  --action-h: clamp(52px, 10cqh, 68px);
+  padding: var(--card-pad);
+  border-radius: 29px;
+  gap: clamp(10px, 2.5cqh, 19px);
+}
+.page .cover-sleeve::after { inset: 6px; border-radius: 23px; opacity: .62; }
+.page .cover-card::before { left: 10px; right: 10px; bottom: -5px; border-radius: 29px; }
+.page .cover-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'qr info';
+  flex: 1 1 0; min-width: 0; min-height: 0;
+  align-items: center; align-content: stretch;
+  gap: clamp(10px, 4cqw, 24px);
+  margin: 0; overflow: hidden;
+}
+.page .cover-qr-zone {
+  grid-area: qr; display: grid; place-items: center;
+  width: 100%; height: 100%; min-width: 0; min-height: 0;
+  container-type: size;
+}
+.page .cover-thumb {
+  width: min(100%, 340px); height: auto; aspect-ratio: 1;
+  max-width: 100%; max-height: 100%;
+  padding: 2px; border-radius: clamp(14px, 6cqw, 24px);
+  background: #fff; overflow: hidden;
+}
+@supports (width: 1cqh) {
+  .page .cover-thumb { width: min(100cqw, 100cqh, 340px); height: min(100cqw, 100cqh, 340px); }
+}
+.page .cover-thumb img { object-fit: contain; border-radius: inherit; }
+.page .cover-thumb .thumb-letter { border-radius: inherit; font-size: clamp(42px, 27cqw, 104px); }
+.page .cover-info { grid-area: info; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.page .cover-pin-tag { min-height: 25px; padding: 3px 10px; font-size: 12px; letter-spacing: 0; line-height: 1.35; align-self: flex-start; }
+.page .cover-name { margin-top: 8px; font-size: clamp(22px, 6.9cqw, 35px); font-weight: 850; line-height: 1.16; letter-spacing: -.2px; overflow-wrap: anywhere; }
+.page .cover-sub { margin-top: 6px; font-size: clamp(13px, 3.9cqw, 16px); line-height: 1.38; overflow-wrap: anywhere; }
+.page .cover-status { margin-top: 12px; min-width: 0; }
+.page .cover-status-label { font-size: 12px; line-height: 1.35; }
+.page .cover-status-value { font-size: clamp(16px, 4.8cqw, 21px); line-height: 1.3; margin-top: 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.page .cover-meta { font-size: 12px; margin-top: 4px; line-height: 1.3; }
+.page .cover-actions { flex: none; display: flex; align-items: stretch; margin: 0; padding: 0; gap: 10px; min-width: 0; }
+.page .cover-pay { flex: 1 1 0; min-width: 0; min-height: 48px; height: var(--action-h); font-size: clamp(17px, 5cqw, 22px); line-height: 1.15; border-radius: 17px; padding-inline: 8px; }
+.page .cover-pay::after { margin-left: 5px; font-size: 20px; }
+.page .cover-tools { flex: none; gap: 8px; align-items: stretch; }
+.page .cover-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 48px; width: clamp(52px, 15.7cqw, 70px); height: var(--action-h); border-radius: 16px; }
+.page .cover-tool svg { width: clamp(21px, 6.3cqw, 27px); height: clamp(21px, 6.3cqw, 27px); flex: none; }
+.page .cover-tool-label { font-size: 11px; font-weight: 680; line-height: 1; white-space: nowrap; }
+.page .cover-pager { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px; }
+.page .cover-page-center { display: flex; flex-direction: column; min-width: 0; align-items: center; justify-content: center; gap: 2px; }
+.page .cover-page-track { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-width: 0; }
+.page .cover-nav { position: relative; inset: auto; transform: none; width: 44px; height: 44px; min-height: 44px; border-radius: 15px; font-size: 31px; padding: 0 0 3px; line-height: 1; }
+.page .cover-nav:active { transform: scale(.95); }
+.page .cover-nav[disabled] { opacity: .30; visibility: visible; pointer-events: none; }
+.page .cover-dots { display: flex; justify-content: flex-start; align-items: center; max-width: min(75%, 280px); gap: 1px; overflow-x: auto; padding: 0 1px; }
+.page .cover-dot { position: relative; flex: 0 0 auto; width: 20px; height: 23px; background: none; }
+.page .cover-dot::after { content: ''; position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; border-radius: 999px; transform: translate(-50%, -50%); background: rgba(118,118,128,.48); transition: width .24s var(--feedback-ease); }
+.page .cover-dot.is-active { width: 34px; background: none; }
+.page .cover-dot.is-active::after { width: 27px; background: linear-gradient(90deg,#0a84ff,#37c1f3); }
+html[data-theme="dark"] .page .cover-dot, html[data-theme="dark"] .page .cover-dot.is-active { background: transparent; box-shadow: none; }
+html[data-theme="dark"] .page .cover-dot.is-active::after { background: linear-gradient(90deg,#8a80ff,#40baff); }
+.page .cover-count { flex: none; font-size: 13px; line-height: 1.2; font-weight: 700; }
+.page .list-foot-hint { font-size: 11px; line-height: 1.2; margin: 0; text-align: center; white-space: nowrap; }
+.page .empty-card { max-height: none; margin: 0; }
+
+/* Tall portrait: readable full-width title, then a genuinely large QR code.
+   Smaller available stage dimensions automatically retain a side-by-side layout. */
+@container (min-height: 330px) and (max-width: 490px) {
+  .page .cover-body { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); grid-template-areas: 'info' 'qr'; align-items: stretch; gap: 11px; }
+  .page .cover-info { justify-content: flex-start; }
+  .page .cover-name { font-size: clamp(26px, 8.2cqw, 35px); }
+  .page .cover-sub { font-size: 14px; }
+  .page .cover-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 9px; margin-top: 9px; }
+  .page .cover-status-value, .page .cover-meta { margin: 0; }
+  .page .cover-status-value { font-size: 17px; }
+  .page .cover-thumb { width: min(100cqw,100cqh, 340px); height: min(100cqw,100cqh, 340px); }
+}
+@container (min-height: 330px) and (max-height: 549px) and (max-width: 490px) {
+  .page .cover-info { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: 'name tag' 'sub sub' 'status status'; align-items: center; gap: 5px 8px; }
+  .page .cover-name { grid-area: name; min-width: 0; margin: 0; font-size: clamp(23px,7.6cqw,31px); }
+  .page .cover-pin-tag { grid-area: tag; align-self: center; justify-self: end; white-space: nowrap; font-size: 11px; }
+  .page .cover-sub { grid-area: sub; margin: 0; font-size: 13px; }
+  .page .cover-status { grid-area: status; margin: 0; }
+  .page .cover-status-value { font-size: 16px; }
+}
+@container (min-height: 550px) and (max-width: 490px) {
+  .page .cover-body { gap: 15px; }
+  .page .cover-pin-tag { min-height: 28px; font-size: 13px; padding-inline: 11px; }
+  .page .cover-name { font-size: clamp(30px, 9cqw, 38px); margin-top: 9px; }
+  .page .cover-sub { font-size: 15px; margin-top: 8px; }
+  .page .cover-status { margin-top: 12px; }
+  .page .cover-status-label { font-size: 13px; }
+  .page .cover-status-value { font-size: 18px; }
+  .page .cover-tool-label { font-size: 12px; }
+}
+/* Wide, short card: QR and details on the left, generously sized actions on
+   the right. The entire viewport width is useful in landscape. */
+@container (min-width: 500px) and (max-height: 365px) {
+  .page .cover-sleeve { display: grid; grid-template-columns: minmax(0,1fr) minmax(145px,.38fr); grid-template-rows: minmax(0,1fr); align-items: stretch; gap: clamp(12px,2.5cqw,24px); }
+  .page .cover-body { gap: clamp(12px,3cqw,24px); }
+  .page .cover-actions { flex-direction: column; justify-content: center; gap: 10px; }
+  .page .cover-pay { flex: none; width: 100%; }
+  .page .cover-tools { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .page .cover-tool { width: 100%; min-width: 0; }
+}
+@container (max-height: 300px) {
+  .page .cover-sleeve { --card-pad: clamp(10px, 3.7cqw, 17px); --action-h: 50px; gap: 9px; border-radius: 24px; }
+  .page .cover-sleeve::after { inset: 5px; border-radius: 19px; }
+  .page .cover-name { font-size: clamp(20px, 6.1cqw, 29px); margin-top: 5px; }
+  .page .cover-pin-tag { min-height: 22px; padding: 2px 8px; font-size: 11px; }
+  .page .cover-sub { font-size: 13px; margin-top: 4px; line-height: 1.3; }
+  .page .cover-status { margin-top: 7px; }
+  .page .cover-status-label { font-size: 11px; }
+  .page .cover-status-value { font-size: clamp(14px,4cqw,19px); margin-top: 2px; }
+  .page .cover-meta { font-size: 11px; margin-top: 3px; }
+}
+@container (max-height: 300px) and (max-width: 490px) {
+  .page .cover-sub { -webkit-line-clamp: 1; }
+  .page .cover-status-label { display: none; }
+  .page .cover-status-value { -webkit-line-clamp: 1; }
+}
+@container (max-height: 225px) {
+  .page .cover-sleeve { --card-pad: 9px; --action-h: 44px; gap: 6px; }
+  .page .cover-info { gap: 0; }
+  .page .cover-pin-tag { min-height: 18px; font-size: 10px; padding-block: 1px; }
+  .page .cover-name { font-size: 19px; margin-top: 3px; -webkit-line-clamp: 2; }
+  .page .cover-sub { font-size: 11px; margin-top: 3px; -webkit-line-clamp: 1; }
+  .page .cover-status { margin-top: 4px; }
+  .page .cover-status-label { display: none; }
+  .page .cover-status-value { font-size: 13px; margin-top: 1px; }
+  .page .cover-tool-label { font-size: 10px; }
+  .page .cover-tool svg { width: 20px; height: 20px; }
+  .page .cover-pay { min-height: 44px; font-size: 15px; }
+}
+@media (max-width: 370px) {
+  .page { gap: 6px; }
+  .page .lot-select-trigger, .page .nearby-btn { font-size: 12px; }
+  .page .cover-actions { gap: 8px; }
+  .page .cover-tools { gap: 7px; }
+  .page .cover-pager { gap: 6px; }
+  .page .cover-dot { width: 18px; }
+  .page .cover-dot.is-active { width: 30px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 580px) {
+  .page { max-width: 1120px; display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr); grid-template-rows: auto auto auto auto minmax(0,1fr); gap: 4px 8px; padding: calc(var(--safe-top) + 5px) 10px calc(var(--safe-bottom) + 5px); }
+  .page .top-bar { grid-column: 1; grid-row: 1; }
+  .page .control-strip { grid-column: 2; grid-row: 1; }
+  .page .lot-picker { grid-column: 1 / -1; grid-row: 2; }
+  .page .install-bar { grid-column: 1 / -1; grid-row: 3; }
+  .page .share-banner { grid-column: 1 / -1; grid-row: 4; }
+  .page .coverflow, .page .empty-card { grid-column: 1 / -1; grid-row: 5; margin: 0; min-height: 0; }
+  .page .cover-pager { width: min(100%,520px); justify-self: center; align-self: center; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 780px) {
+  .page { grid-template-columns: minmax(260px,1fr) minmax(150px,.6fr) minmax(255px,1.1fr); grid-template-rows: auto auto auto minmax(0,1fr); }
+  .page .top-bar { padding: 4px 6px; }
+  .page .top-actions { gap: 4px; }
+  .page .top-actions button { width: 36px; height: 37px; }
+  .page .brand-lockup { gap: 5px; }
+  .page .brand-sub { white-space: nowrap; font-size: 8px; letter-spacing: .8px; }
+  .page .control-strip { flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; }
+  .page .plate-pill { min-height: 32px; padding-block: 3px; }
+  .page .lot-total { font-size: 11px; }
+  .page .lot-picker { grid-column: 3; grid-row: 1; align-self: center; }
+  .page .lot-picker .nearby-btn { font-size: 12px; padding-inline: 8px; }
+  .page .install-bar { grid-row: 2; }
+  .page .share-banner { grid-row: 3; }
+  .page .coverflow, .page .empty-card { grid-row: 4; }
+}
+/* Reserve the card's vertical space if a short landscape viewport must show
+   install/import prompts at the same time. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 580px) {
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) {
+    grid-template-columns: minmax(260px,.85fr) minmax(0,1.15fr);
+    grid-template-rows: auto auto auto auto auto minmax(0,1fr);
+  }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .top-bar { grid-column: 1; grid-row: 1; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .control-strip { grid-column: 1; grid-row: 2; flex-direction: row; align-items: center; justify-content: space-between; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .lot-picker { grid-column: 1; grid-row: 3; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .install-bar { grid-column: 1; grid-row: 4; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .share-banner { grid-column: 1; grid-row: 5; }
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .coverflow,
+  .page:has(#installBar:not(.hidden)):has(#shareBanner:not(.hidden)) .empty-card { grid-column: 2; grid-row: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page .cover-dot::after { transition: none; }
+}

@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
   <link rel="stylesheet" href="./vendor/leaflet.css?v=1.9.4">
-  <link rel="stylesheet" href="./style.css?v=20270102a">
+  <link rel="stylesheet" href="./style.css?v=20270102b">
   <script>
     (function () {
       try {
@@ -103,14 +103,15 @@
     <section id="coverflow" class="coverflow hidden" aria-label="切换当前停车场">
       <div class="cover-showcase">
         <div id="coverStage" class="cover-stage"></div>
-        <button type="button" id="coverPrev" class="cover-nav cover-prev" aria-label="切换到上一个停车场">‹</button>
-        <button type="button" id="coverNext" class="cover-nav cover-next" aria-label="切换到下一个停车场">›</button>
       </div>
       <div class="cover-pager">
-        <div id="coverDots" class="cover-dots" role="tablist" aria-label="选择停车场"></div>
-        <span id="coverCount" class="cover-count" aria-live="polite"></span>
+        <button type="button" id="coverPrev" class="cover-nav cover-prev" aria-label="切换到上一个停车场">‹</button>
+        <div class="cover-page-center">
+          <div class="cover-page-track"><div id="coverDots" class="cover-dots" role="tablist" aria-label="选择停车场"></div><span id="coverCount" class="cover-count" aria-live="polite"></span></div>
+          <p id="footHint" class="list-foot-hint hidden">左右滑动切换 · 点二维码查看</p>
+        </div>
+        <button type="button" id="coverNext" class="cover-nav cover-next" aria-label="切换到下一个停车场">›</button>
       </div>
-      <p id="footHint" class="list-foot-hint hidden">左右滑动切换 · 点二维码查看</p>
     </section>
   </div>
 
@@ -292,10 +293,10 @@
 
   <script src="./vendor/jsQR.js"></script>
   <script src="./vendor/leaflet.js?v=1.9.4"></script>
-  <script src="./js/core.js?v=20270102a"></script>
-  <script src="./js/qr-batch.js?v=20270102a"></script>
-  <script src="./js/map-picker.js?v=20270102a"></script>
-  <script src="./js/app.js?v=20270102a"></script>
+  <script src="./js/core.js?v=20270102b"></script>
+  <script src="./js/qr-batch.js?v=20270102b"></script>
+  <script src="./js/map-picker.js?v=20270102b"></script>
+  <script src="./js/app.js?v=20270102b"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

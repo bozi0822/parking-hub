@@ -460,7 +460,7 @@
   const COVER_QR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>';
   const COVER_EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14 6 4 4"/></svg>';
 
-  function buildCoverCard(lot, index, total) {
+  function buildCoverCard(lot, index) {
     const isActive = index === state.coverIndex;
     const card = createEl('article', `cover-card theme-${index % 4}`);
     card.dataset.index = String(index);
@@ -492,13 +492,11 @@
     const sleeve = createEl('div', 'cover-sleeve');
     card.appendChild(sleeve);
 
-    const head = createEl('div', 'cover-head');
-    head.appendChild(createEl('span', 'cover-brand', 'PARKING PASS'));
-    head.appendChild(createEl('span', 'cover-index', `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`));
-    sleeve.appendChild(head);
-
     const body = createEl('div', 'cover-body');
-    body.appendChild(makeLotThumb(lot, 'cover-thumb'));
+    const qrZone = createEl('div', 'cover-qr-zone');
+    const thumb = makeLotThumb(lot, 'cover-thumb');
+    if (isActive && thumb.querySelector('img')) thumb.querySelector('img').loading = 'eager';
+    qrZone.appendChild(thumb);
     const info = createEl('div', 'cover-info');
     const pinTag = createEl('div', 'cover-pin-tag', isActive ? '当前停车场' : '点击切换');
     info.appendChild(pinTag);
@@ -506,6 +504,7 @@
     info.appendChild(createEl('div', 'cover-sub', lot.address || lot.locationLabel || '停车场缴费入口'));
     info.appendChild(buildCoverStatus(lot));
     body.appendChild(info);
+    body.appendChild(qrZone);
     sleeve.appendChild(body);
 
     const actions = createEl('div', 'cover-actions');
@@ -520,6 +519,7 @@
     const qrBtn = createEl('button', 'cover-tool');
     qrBtn.type = 'button';
     qrBtn.innerHTML = COVER_QR_ICON;
+    qrBtn.appendChild(createEl('span', 'cover-tool-label', '查看码'));
     qrBtn.setAttribute('aria-label', `查看${lot.name}缴费码`);
     qrBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -529,6 +529,7 @@
     const editBtn = createEl('button', 'cover-tool');
     editBtn.type = 'button';
     editBtn.innerHTML = COVER_EDIT_ICON;
+    editBtn.appendChild(createEl('span', 'cover-tool-label', '编辑'));
     editBtn.setAttribute('aria-label', `编辑${lot.name}`);
     editBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -546,8 +547,7 @@
 
   function measureCoverflow() {
     const width = $('coverStage').clientWidth || window.innerWidth;
-    const narrow = width <= 370;
-    state.coverSpread = narrow ? 146 : 158;
+    state.coverSpread = Math.max(146, Math.min(330, width * 0.48));
     state.coverDragStepPx = Math.min(230, Math.max(180, width * 0.55));
   }
 
@@ -1007,7 +1007,7 @@
       choice.appendChild(mark);
       choice.addEventListener('click', () => { selectCover(index); closeLotMenu(true); });
       menu.appendChild(choice);
-      stage.appendChild(buildCoverCard(lot, index, lots.length));
+      stage.appendChild(buildCoverCard(lot, index));
       const dot = createEl('button', 'cover-dot');
       dot.type = 'button';
       dot.setAttribute('role', 'tab');
