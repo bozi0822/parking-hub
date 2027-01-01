@@ -107,7 +107,7 @@
     }
 
     if (qrContent) {
-      return { decoded: true, qrContent, fileName: file.name || '', fallbackImage: '' };
+      return { decoded: true, qrContent, fileName: file.name || '', fallbackImage: makeFallbackThumb(canvas, ctx, img, 720) };
     }
 
     return {
@@ -118,10 +118,11 @@
     };
   }
 
-  async function decodeFileList(fileList) {
+  async function decodeFileList(fileList, onProgress) {
     const files = Array.from(fileList || []).slice(0, 12);
     const results = [];
     for (const file of files) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
       try {
         results.push(await decodeSingleFile(file));
       } catch (err) {
@@ -133,6 +134,7 @@
           error: (err && err.message) || '图片解析失败'
         });
       }
+      if (typeof onProgress === 'function') onProgress(results.length, files.length);
     }
     return results;
   }

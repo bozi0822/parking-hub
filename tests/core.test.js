@@ -88,4 +88,24 @@ assert.strictEqual(launchRound.length, 1);
 assert.strictEqual(launchRound[0].provider, 'wx_launch');
 assert.strictEqual(launchRound[0].qrContent, schemePlain);
 
+// No fee inference; recommendations learn only local use and context.
+assert.ok(core.SEED_LOTS.every((lot) => lot.capabilities.autoQuery === false));
+assert.strictEqual(core.inferProviderFromUrl(kapark.qrContent).capabilities.autoQuery, false);
+const now = new Date(2027, 0, 4, 9, 0).getTime();
+const daily = 86400000;
+const work = { _id: 'work', useHistory: [now - 7*daily, now - 14*daily, now - 21*daily] };
+const late = { _id: 'late', useHistory: [now - 7*daily + 9*3600000, now - 14*daily + 9*3600000, now - 21*daily + 9*3600000] };
+assert.strictEqual(core.recommendLot([late, work], null, now).id, 'work');
+assert.strictEqual(core.recommendLot([{ _id: 'new' }], null, now), null);
+const location = { latitude: 22.54, longitude: 114.05 };
+const near = { _id: 'near', location };
+const far = { _id: 'far', location: { latitude: 22.58, longitude: 114.06 } };
+assert.strictEqual(core.recommendLot([far, near], location, now).id, 'near');
+let areas = core.recordUseArea({}, location, now - daily);
+areas = core.recordUseArea(areas, location, now);
+assert.strictEqual(core.recommendLot([{ _id: 'area', useAreas: areas }], location, now).id, 'area');
+assert.deepStrictEqual(core.recordLotUse([now-100*daily, now-1], now), [now-1, now]);
+assert.deepStrictEqual(core.sortLots([far, near], location, '').map(x=>x._id), ['near','far']);
+assert.ok(!('fee' in core.sortLots([{_id:'a', fee:{status:'unpaid',feeYuan:99}}], null, '')[0]));
+assert.strictEqual(core.decodeSharePayload(core.encodeSharePayload([{...kapark,useHistory:[now],useAreas:areas}]))[0].useHistory, undefined);
 console.log('core tests passed');

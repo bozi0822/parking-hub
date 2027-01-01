@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="format-detection" content="telephone=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#f5f5f7">
@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20270101a">
+  <link rel="stylesheet" href="./style.css?v=20270101b">
   <script>
     (function () {
       try {
@@ -25,14 +25,6 @@
 </head>
 <body>
   <div class="page">
-    <div id="ptr" class="ptr" aria-hidden="true">
-      <span class="ptr-icon" aria-hidden="true">
-        <svg class="ptr-arrow" viewBox="0 0 24 24"><path d="M12 5v14m0 0 5-5m-5 5-5-5"/></svg>
-        <span class="ptr-spinner"></span>
-      </span>
-      <span id="ptrText" class="ptr-text">下拉刷新停车费</span>
-    </div>
-
     <header class="top-bar">
       <div class="brand-lockup">
         <div class="brand-mark" aria-hidden="true">P</div>
@@ -62,7 +54,7 @@
         <span id="plateText" class="plate-text">设置车牌</span>
         <svg class="plate-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </button>
-      <span class="control-note">出车前缴费 · 出场不排队</span>
+      <span class="control-note">车牌仅用于跳转官方缴费页</span>
     </div>
 
     <!-- 添加到主屏幕提示 -->
@@ -81,6 +73,15 @@
       </div>
     </div>
 
+    <!-- 停车场快捷选择 -->
+    <div id="lotPicker" class="lot-picker hidden">
+      <label for="lotSelect" class="sr-only">快速选择停车场</label>
+      <select id="lotSelect" aria-label="快速选择停车场"></select>
+      <button type="button" id="nearbyBtn" class="nearby-btn">按距离排序</button>
+    </div>
+
+    <div id="recommendBar" class="recommend-bar hidden"><span id="recommendText"></span><button type="button" id="smartBtn" class="nearby-btn" aria-pressed="true">关闭智能置顶</button></div>
+
     <!-- 状态轻提示 -->
     <div id="statusBar" class="meta-strip hidden">
       <span id="statusLeft"></span>
@@ -90,7 +91,7 @@
     <!-- 空状态 -->
     <section id="emptyState" class="empty-card hidden">
       <h2 class="empty-title">还没有添加停车码</h2>
-      <p class="empty-desc">把常用停车场收进来，出车前先查好停车费，到闸口直接走。</p>
+      <p class="empty-desc">添加常用停车场，出车前打开官方缴费页，到闸口直接走。</p>
       <button type="button" id="seedBtn" class="btn-primary">导入 4 个常用停车场</button>
       <div class="empty-sub-hint">互助停车 · 莲花公园 · 印享星停车 · 广铁U彩</div>
       <button type="button" id="emptyAlbumBtn" class="btn-ghost">从相册识别并添加缴费码</button>
@@ -103,10 +104,10 @@
       <button type="button" id="coverNext" class="cover-nav cover-next" aria-label="切换到下一个停车场">›</button>
       <div class="cover-pager">
         <div id="coverDots" class="cover-dots" role="tablist" aria-label="选择停车场"></div>
-        <span id="coverCount" class="cover-count"></span>
+        <span id="coverCount" class="cover-count" aria-live="polite"></span>
       </div>
     </section>
-    <p id="footHint" class="list-foot-hint hidden">左右滑动或点箭头切换 · 选中即置顶 · 点二维码看原图</p>
+    <p id="footHint" class="list-foot-hint hidden">左右滑动或选择停车场 · 记住上次选择 · 点二维码查看</p>
   </div>
 
   <!-- 车牌切换抽屉 -->
@@ -117,6 +118,7 @@
         <button type="button" id="closePlateSheetBtn" class="sheet-close">关闭</button>
       </div>
       <div id="plateList" class="plate-list"></div>
+      <button type="button" id="copyPlateBtn" class="btn-ghost">复制当前车牌</button>
       <button type="button" id="addPlateBtn" class="btn-primary sheet-add-btn">添加其他车牌</button>
     </div>
   </div>
@@ -157,7 +159,9 @@
         <span class="pk-title">输入车牌号</span>
         <button type="button" id="kbDoneBtn" class="pk-done">确定</button>
       </div>
-      <div id="kbSlots" class="pk-slots"></div>
+      <label class="sr-only" for="plateInput">车牌号（可输入或粘贴）</label>
+      <input id="plateInput" class="input plate-input" type="text" placeholder="输入或粘贴车牌号" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div id="kbSlots" class="pk-slots" aria-hidden="true"></div>
       <div id="kbKeys"></div>
     </div>
   </div>
@@ -173,11 +177,12 @@
       <div id="batchSection">
         <label class="album-drop" for="albumInput">
           <span class="album-title">从相册批量添加缴费码</span>
-          <span class="album-desc">一次可选多张照片自动识别，只在手机本地处理</span>
+          <span class="album-desc">一次最多选 12 张，只在手机本地识别</span>
         </label>
         <input id="albumInput" type="file" accept="image/*" multiple class="sr-only">
         <button type="button" id="syncSeedBtn" class="btn-ghost">导入 4 个常用停车场</button>
 
+        <p id="batchProgress" class="hint hidden" role="status"></p>
         <div id="pendingWrap" class="hidden">
           <div class="section-label">待确认添加（<span id="pendingCount">0</span>）</div>
           <div id="pendingList"></div>
@@ -189,18 +194,19 @@
       <div class="form-card">
         <div class="field">
           <label class="label" for="inputName">停车场名称</label>
-          <input id="inputName" class="input" type="text" placeholder="例如：公司地库、莲花公园">
+          <input id="inputName" class="input" type="text" maxlength="60" autocomplete="off" placeholder="例如：公司地库、莲花公园">
         </div>
         <div class="field">
           <label class="label" for="inputUrl">缴费链接 / 小程序链接</label>
-          <input id="inputUrl" class="input" type="text" placeholder="粘贴缴费链接、小程序链接或 URL Link">
+          <input id="inputUrl" class="input" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="粘贴缴费链接、小程序链接或 URL Link">
           <div id="providerHint" class="hint">通用缴费码 · 一键直达</div>
         </div>
         <div class="field field-last">
-          <span class="label">位置（可选，离你近的自动靠前）</span>
+          <span class="label">位置（可选，用于按距离排序）</span>
           <div class="loc-row">
             <span id="locText" class="loc-text">尚未记录位置</span>
             <button type="button" id="recordLocBtn" class="loc-btn">获取当前位置</button>
+            <button type="button" id="clearLocBtn" class="loc-btn hidden">清除</button>
           </div>
         </div>
       </div>
@@ -228,13 +234,12 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20270101a"></script>
-  <script src="./js/qr-batch.js?v=20270101a"></script>
-  <script src="./js/fee-client.js?v=20270101a"></script>
-  <script src="./js/app.js?v=20270101a"></script>
+  <script src="./js/core.js?v=20270101b"></script>
+  <script src="./js/qr-batch.js?v=20270101b"></script>
+  <script src="./js/app.js?v=20270101b"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

@@ -27,7 +27,7 @@
         parkId: -1,
         resolvedUrl: 'https://h5.kapark.cn/parking/tmp?iParkID=-1&AppId=kpwechat01&id=1'
       },
-      capabilities: { autoQuery: true, authRequired: false },
+      capabilities: { autoQuery: false, authRequired: false },
       fallbackImage: 'codes/park1.jpg'
     },
     {
@@ -335,12 +335,7 @@
   }
 
   function getBucket(item) {
-    const fee = Number(item && item.fee && item.fee.feeYuan) || 0;
-    const status = (item && item.fee && item.fee.status) || '';
-    if (status === 'unpaid' || fee > 0) return 0;
-    if (status === 'free_in_park') return 1;
-    if (typeof item.distanceMeters === 'number' && item.distanceMeters <= NEARBY_THRESHOLD_M) return 2;
-    return 3;
+    return typeof item.distanceMeters === 'number' ? 0 : 1;
   }
 
   function sortLots(items, userLocation, pinnedId) {
@@ -356,8 +351,10 @@
             )
           : null;
       const copy = Object.assign({}, item, { distanceMeters });
+      delete copy.fee;
+      delete copy.priorityGroup;
       const bucket = getBucket(copy);
-      copy.priorityGroup = ['unpaid', 'free_in_park', 'nearby', 'other'][bucket];
+      copy.priorityGroup = distanceMeters !== null && distanceMeters <= NEARBY_THRESHOLD_M ? 'nearby' : 'other';
       return { copy, bucket };
     });
 
@@ -367,10 +364,6 @@
       if (aPinned !== bPinned) return aPinned - bPinned;
       if (a.bucket !== b.bucket) return a.bucket - b.bucket;
       if (a.bucket === 0) {
-        const feeDiff = (Number(b.copy.fee && b.copy.fee.feeYuan) || 0) - (Number(a.copy.fee && a.copy.fee.feeYuan) || 0);
-        if (feeDiff !== 0) return feeDiff;
-      }
-      if (a.bucket === 2) {
         const dA = typeof a.copy.distanceMeters === 'number' ? a.copy.distanceMeters : Infinity;
         const dB = typeof b.copy.distanceMeters === 'number' ? b.copy.distanceMeters : Infinity;
         if (dA !== dB) return dA - dB;
@@ -383,6 +376,65 @@
     });
 
     return enriched.map((x) => x.copy);
+  }
+
+  // Local-only usage history: store a bounded series of timestamps, never a plate or GPS trace.
+  function recordLotUse(history, now = Date.now()) {
+    return (Array.isArray(history) ? history : [])
+      .filter((t) => Number.isFinite(t) && t <= now && t >= now - 90 * 86400000)
+      .concat(now).slice(-80);
+  }
+
+  function areaKey(location) {
+    if (!isValidCoord(location)) return '';
+    return `${Math.round(location.latitude * 100)}:${Math.round(location.longitude * 100)}`;
+  }
+
+  function recordUseArea(areas, location, now = Date.now()) {
+    const key = areaKey(location);
+    const previous = areas && typeof areas === 'object' ? areas : {};
+    const valid = Object.fromEntries(Object.entries(previous).filter(([k, v]) =>
+      /^-?\d+:-?\d+$/.test(k) && v && Number.isFinite(v.last) && v.last >= now - 90 * 86400000));
+    if (key) valid[key] = { count: (Number(valid[key]?.count) || 0) + 1, last: now };
+    return Object.fromEntries(Object.entries(valid).sort((a,b) => b[1].last - a[1].last).slice(0, 12));
+  }
+
+  function recommendLot(lots, userLocation, now = Date.now()) {
+    const current = new Date(now);
+    const weekend = (d) => d.getDay() === 0 || d.getDay() === 6;
+    const hour = current.getHours();
+    const ranked = (Array.isArray(lots) ? lots : []).map((lot) => {
+      const times = (Array.isArray(lot.useHistory) ? lot.useHistory : [])
+        .filter((t) => Number.isFinite(t) && t <= now && t >= now - 90 * 86400000);
+      let score = 0;
+      let matching = 0;
+      for (const timestamp of times) {
+        const date = new Date(timestamp);
+        const ago = (now - timestamp) / 86400000;
+        const weight = Math.pow(0.5, ago / 21);
+        const delta = Math.abs(hour - date.getHours());
+        const similarTime = Math.min(delta, 24 - delta) <= 2;
+        const similarDay = weekend(date) === weekend(current);
+        score += weight * (0.6 + (similarTime ? 2.5 : 0) + (similarDay ? 0.6 : 0));
+        if (similarTime && similarDay) matching++;
+      }
+      let distance = Infinity;
+      if (isValidCoord(userLocation) && isValidCoord(lot.location)) {
+        distance = haversineMeters(userLocation.latitude, userLocation.longitude, lot.location.latitude, lot.location.longitude);
+        if (distance <= 1000) score += 9 * (1 - distance / 1000);
+      }
+      const area = areaKey(userLocation);
+      const areaUse = area && lot.useAreas && lot.useAreas[area];
+      const areaCount = areaUse && areaUse.last >= now - 90 * 86400000 ? Number(areaUse.count) || 0 : 0;
+      if (areaCount >= 2) score += Math.min(12, areaCount * 3);
+      if (lot.lastUsedAt && now - lot.lastUsedAt < 7 * 86400000) score += 0.5;
+      const reason = distance <= 500 ? '距离较近' : areaCount >= 2 ? '附近常用' : matching >= 2 ? '这个时段常用' : times.length >= 3 ? '经常使用' : '';
+      return { lot, score, reason };
+    }).filter((item) => item.reason && item.score >= 3).sort((a, b) => b.score - a.score);
+    if (!ranked.length) return null;
+    const best = ranked[0];
+    if (ranked[1] && best.score - ranked[1].score < 0.75) return null;
+    return { id: best.lot._id, reason: best.reason };
   }
 
   // Safe URL validation (blocks javascript:, data:, vbscript:, etc.)
@@ -543,7 +595,7 @@
             address: item.a ? String(item.a).trim().slice(0, 100) : '',
             meta: item.m && typeof item.m === 'object' ? item.m : {},
             capabilities: {
-              autoQuery: provider === 'kapark',
+              autoQuery: false,
               authRequired: provider === 'phone580' || provider === 'wx_minicode'
             },
             fallbackImage: img,
@@ -609,7 +661,7 @@
       const parkId = pId !== null && !Number.isNaN(Number(pId)) ? Number(pId) : -1;
       return {
         provider: 'kapark',
-        providerLabel: '互助停车 · 自动查费',
+        providerLabel: '互助停车 · 直达官方页',
         name: '互助停车',
         address: '',
         meta: {
@@ -619,7 +671,7 @@
               ? safe
               : `https://h5.kapark.cn/parking/tmp?iParkID=${encodeURIComponent(String(parkId))}&AppId=kpwechat01&id=${encodeURIComponent(u.searchParams.get('id') || '1')}`
         },
-        capabilities: { autoQuery: true, authRequired: false }
+        capabilities: { autoQuery: false, authRequired: false }
       };
     }
     if (host === 'parking.phone580.com' || host.endsWith('.phone580.com')) {
@@ -641,7 +693,7 @@
       const operatorMatch = u.pathname.match(/\/op(\d+)/);
       return {
         provider: 'ydt',
-        providerLabel: '一点停 · 直达查费缴费',
+        providerLabel: '一点停 · 直达官方页',
         name: '一点停停车场',
         address: '',
         meta: { operatorId: operatorMatch ? operatorMatch[1] : '881' },
@@ -698,6 +750,9 @@
     PROVINCES,
     NEARBY_THRESHOLD_M,
     SEED_LOTS,
+    recordLotUse,
+    recordUseArea,
+    recommendLot,
     mergeMissingSeeds,
     md5Hex,
     formatYmdUtc8,

@@ -4582,3 +4582,50 @@ html[data-theme="dark"] .ptr-spinner {
     animation: none;
   }
 }
+
+/* Accessible local navigation and context recommendation */
+.lot-picker, .recommend-bar {
+  display: flex; align-items: center; gap: 8px; margin: 10px auto;
+  width: 100%; max-width: 560px; padding: 0 2px; box-sizing: border-box;
+}
+.lot-picker.hidden, .recommend-bar.hidden, #batchProgress.hidden { display: none; }
+.lot-picker select, .nearby-btn {
+  border: 1px solid rgba(120, 125, 145, .35); border-radius: 12px;
+  background: rgba(255, 255, 255, .72); color: #203246;
+  min-height: 44px; padding: 8px 12px; font: inherit; font-size: 13px;
+}
+.lot-picker select { flex: 1; min-width: 0; }
+.nearby-btn { flex-shrink: 0; font-weight: 600; }
+.nearby-btn:disabled { opacity: .5; }
+.recommend-bar { justify-content: space-between; font-size: 13px; color: inherit; }
+#recommendText { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.recommend-bar .nearby-btn { min-height: 36px; padding: 6px 9px; font-size: 12px; }
+html[data-theme="dark"] .lot-picker select, html[data-theme="dark"] .nearby-btn {
+  background: #222637; color: #f5f5fa; border-color: #55586b;
+}
+.plate-input { margin: 6px auto 10px; width: calc(100% - 24px); min-height: 44px; display: block; text-align: center; }
+.pending-preview { display: block; max-width: 85px; max-height: 85px; object-fit: contain; margin-top: 7px; border-radius: 8px; }
+body.dialog-open { overflow: hidden; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, [role="button"]:focus-visible {
+  outline: 3px solid #008eaa; outline-offset: 3px;
+}
+[hidden] { display: none !important; }
+.cover-card:not(.is-active) button { pointer-events: none; }
+.cover-card .cover-tool { min-width: 44px; min-height: 44px; }
+.cover-dots { max-width: 70vw; overflow-x: auto; scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+@media (max-width: 600px) {
+  .coverflow { --cover-stage-h: 402px; }
+  .cover-card { height: 360px; }
+  .cover-sleeve { padding-top: 17px; padding-bottom: 17px; }
+  .cover-status-value { overflow-wrap: anywhere; }
+  .cover-pay { white-space: normal; line-height: 1.2; padding: 4px 8px; }
+}
+@media (max-width: 370px) {
+  .coverflow { --cover-stage-h: 382px; }
+  .cover-card { height: 342px; }
+  .cover-name { overflow-wrap: anywhere; }
+}
