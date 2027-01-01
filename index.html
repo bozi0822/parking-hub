@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
-  <link rel="stylesheet" href="./style.css?v=20270101e">
+  <link rel="stylesheet" href="./style.css?v=20270101f">
   <script>
     (function () {
       try {
@@ -209,12 +209,12 @@
         <div class="field field-last">
           <span class="label">停车场位置（可选）</span>
           <div class="loc-summary">
-            <span id="locText" class="loc-text" role="status">尚未设置位置</span>
-            <div class="loc-row">
-              <button type="button" id="recordLocBtn" class="loc-btn">当前位置</button>
-              <button type="button" id="manualLocBtn" class="loc-btn" aria-expanded="false" aria-controls="manualLocPanel">异地设置</button>
-              <button type="button" id="clearLocBtn" class="loc-btn hidden">清除</button>
+            <div class="loc-status-row"><span id="locText" class="loc-text" role="status">尚未设置位置</span><button type="button" id="clearLocBtn" class="loc-clear hidden" aria-label="清除停车场位置">清除</button></div>
+            <div class="loc-primary-actions">
+              <button type="button" id="recordLocBtn" class="loc-main-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg><span>当前位置</span></button>
+              <button type="button" id="mapLocBtn" class="loc-main-btn loc-map-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>地图选点</span></button>
             </div>
+            <button type="button" id="manualLocBtn" class="loc-alt-btn" aria-expanded="false" aria-controls="manualLocPanel"><span>地址或链接录入</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
           </div>
           <div id="manualLocPanel" class="manual-loc hidden">
             <label for="locAddress" class="label">停车场地址或名称</label>
@@ -242,6 +242,22 @@
       <button type="button" id="saveSingleBtn" class="btn-primary">保存停车场</button>
       <button type="button" id="deleteLotBtn" class="btn-danger hidden">删除该停车场</button>
     </div>
+  </div>
+
+  <div id="mapMask" class="map-mask hidden">
+    <section class="map-panel">
+      <header class="map-head"><button type="button" id="mapCancelBtn" class="map-icon-btn" aria-label="取消地图选点">×</button><h2 class="modal-title">选择停车场位置</h2><button type="button" id="mapHereBtn" class="map-icon-btn" aria-label="跳转到当前位置" title="当前位置">◎</button></header>
+      <form id="mapSearchForm" class="map-search" role="search"><input id="mapSearchInput" class="input" aria-label="跳转城市或查找当前地图地点" placeholder="输入城市或当前地图地点" autocomplete="off" maxlength="80"><button id="mapSearchBtn" type="submit" class="map-action">查找</button></form>
+      <div class="map-stage">
+        <div id="mapSurface" class="map-surface" aria-label="停车场位置地图"></div>
+        <div id="mapPin" class="map-center-pin hidden" aria-hidden="true"><svg viewBox="0 0 36 46"><path d="M18 1C8.6 1 2 8.2 2 17.2 2 28 18 45 18 45s16-17 16-27.8C34 8.2 27.4 1 18 1Z" fill="currentColor" stroke="white" stroke-width="2"/><circle cx="18" cy="17" r="5.5" fill="white"/></svg></div>
+        <div id="mapZoom" class="map-zoom hidden"><button id="mapZoomIn" type="button" aria-label="放大地图">+</button><button id="mapZoomOut" type="button" aria-label="缩小地图">−</button></div>
+        <div id="mapSearchResults" class="map-results hidden" aria-label="地图查找结果"></div>
+        <div id="mapLoadStatus" class="map-load"><span id="mapLoadText" role="status">正在加载地图…</span><button id="mapRetryBtn" class="map-action hidden" type="button">重试</button><button id="mapFallbackBtn" class="map-action hidden" type="button">改用地址或链接</button></div>
+        <div class="map-attribution"><a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
+      </div>
+      <footer class="map-foot"><p id="mapSelectionText" role="status">点击或拖动地图选择停车场入口。</p><button id="mapConfirmBtn" type="button" class="btn-primary" disabled>确认此位置</button></footer>
+    </section>
   </div>
 
   <!-- 兜底原图弹窗（仅无法解码出 URL 的葵花码等图片使用） -->
@@ -273,9 +289,10 @@
   </div>
 
   <script src="./vendor/jsQR.js"></script>
-  <script src="./js/core.js?v=20270101e"></script>
-  <script src="./js/qr-batch.js?v=20270101e"></script>
-  <script src="./js/app.js?v=20270101e"></script>
+  <script src="./js/core.js?v=20270101f"></script>
+  <script src="./js/qr-batch.js?v=20270101f"></script>
+  <script src="./js/map-picker.js?v=20270101f"></script>
+  <script src="./js/app.js?v=20270101f"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

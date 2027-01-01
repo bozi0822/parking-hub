@@ -1413,6 +1413,37 @@
     if (open) $('manualLocPanel').scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }
 
+  function openParkingMap() {
+    const session = state.formSession;
+    const existing = core.isValidCoord(state.formLocation);
+    const nearby = [state.contextLocation, state.nearbyLocation, ...state.lots.map(lot => lot.location)].find(core.isValidCoord);
+    // Cancel any pending GPS request so it cannot overwrite a new choice.
+    state.formLocationRequest++;
+    $('recordLocBtn').disabled = false;
+    $('recordLocBtn').removeAttribute('aria-busy');
+    renderFormLocation();
+    window.ParkMapPicker.open({
+      initial: existing ? state.formLocation : nearby || {latitude:23.1291,longitude:113.2644},
+      initialHint: nearby ? '从已知位置附近开始，选择停车场入口。' : '默认从广州开始，可查找其他城市。',
+      existing, label: state.formLocationLabel, theme: document.documentElement.dataset.theme,
+      onConfirm: (location, name) => {
+        if (session !== state.formSession || $('addSheetMask').classList.contains('hidden')) return;
+        state.formLocationRequest++;
+        state.formLocation = location;
+        state.formLocationLabel = String(name || $('inputName').value.trim() || state.formLocationLabel || '').slice(0,160);
+        state.formLocationSource = 'map'; state.formLocationAccuracy = null;
+        $('locAddress').value = state.formLocationLabel;
+        $('locCoord').value = `${location.longitude.toFixed(7)},${location.latitude.toFixed(7)}`;
+        $('locSystem').value = 'wgs84'; $('locOrder').value = 'lnglat';
+        $('locCoord').removeAttribute('aria-invalid'); $('manualLocHint').classList.remove('field-error');
+        $('manualLocHint').textContent = '地图选点已记录为 WGS84 坐标。';
+        manualLocBaseline = manualLocationDraft();
+        toggleManualLocation(false); renderFormLocation(); haptic('success'); showToast('已选择停车场位置');
+      },
+      onFallback: () => { if (session === state.formSession && !$('addSheetMask').classList.contains('hidden')) toggleManualLocation(true); }
+    });
+  }
+
   function renderFormLocation() {
     const loc = state.formLocation;
     const valid = core.isValidCoord(loc);
@@ -1893,6 +1924,7 @@
     });
 
     $('manualLocBtn').addEventListener('click', () => toggleManualLocation($('manualLocPanel').classList.contains('hidden')));
+    $('mapLocBtn').addEventListener('click', openParkingMap);
     $('applyLocBtn').addEventListener('click', () => applyManualLocation());
     $('locCoord').addEventListener('input', () => {
       if (/https?:\/\/|^geo:/i.test($('locCoord').value)) $('locSystem').value = 'auto';
@@ -2110,13 +2142,17 @@
     });
 
     // Dialog focus, escape, background tapping and form-session invalidation.
-    const dialogs = ['plateSheetMask', 'themeSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].map($);
+    const dialogs = ['mapMask', 'plateSheetMask', 'themeSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].map($);
     let activeDialog = null;
     let returnFocus = null;
+    let addSheetWasOpen = false;
     const syncDialog = () => {
       const next = dialogs.find((dialog) => !dialog.classList.contains('hidden')) || null;
+      const addSheetOpen = !$('addSheetMask').classList.contains('hidden');
+      if (addSheetWasOpen && !addSheetOpen) { state.formSession++; if (window.ParkMapPicker.isOpen()) window.ParkMapPicker.close(); }
+      addSheetWasOpen = addSheetOpen;
       if (activeDialog === next) return;
-      if (activeDialog && activeDialog.id === 'addSheetMask') state.formSession++;
+      const previous = activeDialog;
       if (!activeDialog && next) returnFocus = document.activeElement;
       if (next && lotMenuIsOpen()) closeLotMenu(false);
       activeDialog = next;
@@ -2127,7 +2163,7 @@
         dialog.setAttribute('aria-hidden', String(dialog !== next));
       });
       if (next) {
-        const close = next.querySelector('button');
+        const close = previous?.id === 'mapMask' && next.id === 'addSheetMask' ? $('mapLocBtn') : next.querySelector('button');
         if (close) close.focus({ preventScroll: true });
       } else if (returnFocus && document.contains(returnFocus) && !returnFocus.disabled) {
         returnFocus.focus({ preventScroll: true });
@@ -2146,7 +2182,7 @@
         dialog.setAttribute('aria-labelledby', title.id);
       }
       dialog.addEventListener('click', (e) => {
-        if (e.target === dialog) { if (dialog.id === 'addSheetMask') requestCloseForm(); else dialog.classList.add('hidden'); }
+        if (e.target === dialog) { if (dialog.id === 'addSheetMask') requestCloseForm(); else if (dialog.id === 'mapMask') window.ParkMapPicker.close(); else dialog.classList.add('hidden'); }
       });
       new MutationObserver(syncDialog).observe(dialog, { attributes: true, attributeFilter: ['class'] });
     });
@@ -2154,10 +2190,10 @@
       if (!activeDialog) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (activeDialog.id === 'addSheetMask') requestCloseForm(); else activeDialog.classList.add('hidden');
+        if (activeDialog.id === 'addSheetMask') requestCloseForm(); else if (activeDialog.id === 'mapMask') window.ParkMapPicker.close(); else activeDialog.classList.add('hidden');
       }
       if (e.key !== 'Tab') return;
-      const items = Array.from(activeDialog.querySelectorAll('button, input:not([type="file"]), select, textarea, a[href]'))
+      const items = Array.from(activeDialog.querySelectorAll('button, input:not([type="file"]), select, textarea, a[href], canvas[tabindex]'))
         .filter((item) => !item.disabled && !item.hidden && item.tabIndex >= 0 && item.getClientRects().length);
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1];
