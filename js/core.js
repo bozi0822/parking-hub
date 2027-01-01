@@ -75,6 +75,29 @@
     return { shortLink: m[0], appName: m[1], code: m[2] };
   }
 
+  // 微信 URL Link（wxaurl.cn / wxmpurl.cn）与 URL Scheme（weixin://dl/business），用于一键唤起小程序
+  const WX_LAUNCH_HOSTS = ['wxaurl.cn', 'wxmpurl.cn'];
+
+  function extractWxLaunch(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === 'https:' && WX_LAUNCH_HOSTS.includes(u.hostname.toLowerCase()) && u.pathname.length > 1) {
+        return { type: 'link', target: trimmed };
+      }
+      if (u.protocol === 'weixin:' && u.hostname === 'dl' && /^\/business\/?$/.test(u.pathname)) {
+        const hasTicket = Boolean(u.searchParams.get('t'));
+        const hasPlain = Boolean(u.searchParams.get('appid') && u.searchParams.get('path'));
+        if (hasTicket || hasPlain) return { type: 'scheme', target: trimmed };
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
   // UTF-8 helpers (compatible with browsers & Node without deprecated unescape/escape)
   function toUtf8Bytes(str) {
     const input = String(str === undefined || str === null ? '' : str);
@@ -380,7 +403,9 @@
     const safeUrl = sanitizePayUrl(raw);
     if (safeUrl) return safeUrl;
     const shortInfo = extractWxShortLink(raw);
-    return shortInfo ? shortInfo.shortLink : '';
+    if (shortInfo) return shortInfo.shortLink;
+    const launchInfo = extractWxLaunch(raw);
+    return launchInfo ? launchInfo.target : '';
   }
 
   // Builds the direct-jump H5 payment URL.
@@ -390,6 +415,10 @@
     const cleanPlate = normalizePlate(plate);
     const provider = lot.provider || 'generic';
     const baseQr = sanitizePayUrl(lot.qrContent || '');
+    if (provider === 'wx_launch') {
+      const launchInfo = extractWxLaunch(lot.qrContent || '');
+      return launchInfo ? launchInfo.target : '';
+    }
 
     if (provider === 'ydt') {
       const base = baseQr || 'https://wxydt.yidianting.xin/op881';
@@ -472,7 +501,7 @@
         const entry = {
           n: String(l.name || '未命名停车场').trim().slice(0, 40),
           u: target,
-          p: ['kapark', 'phone580', 'ydt', 'wx_minicode', 'wx_shortlink', 'generic'].includes(l.provider) ? l.provider : 'generic'
+          p: ['kapark', 'phone580', 'ydt', 'wx_minicode', 'wx_shortlink', 'wx_launch', 'generic'].includes(l.provider) ? l.provider : 'generic'
         };
         if (l.address) entry.a = String(l.address).trim().slice(0, 100);
         if (isValidCoord(l.location)) {
@@ -506,7 +535,7 @@
           const qrContent = sanitizeLotTarget(item && item.u);
           const img = typeof item.img === 'string' && /^codes\/[a-z0-9_-]+\.(jpg|jpeg|png|webp)$/i.test(item.img) ? item.img : '';
           if (!qrContent && !img) return null;
-          const provider = ['kapark', 'phone580', 'ydt', 'wx_minicode', 'wx_shortlink', 'generic'].includes(item.p) ? item.p : 'generic';
+          const provider = ['kapark', 'phone580', 'ydt', 'wx_minicode', 'wx_shortlink', 'wx_launch', 'generic'].includes(item.p) ? item.p : 'generic';
           const lot = {
             name: String(item.n || '未命名停车场').trim().slice(0, 40),
             qrContent,
@@ -538,6 +567,18 @@
   }
 
   function inferProviderFromUrl(rawUrl) {
+    const launchInfo = extractWxLaunch(rawUrl);
+    if (launchInfo) {
+      return {
+        provider: 'wx_launch',
+        providerLabel: '小程序直达 · 单击唤起',
+        name: '',
+        address: '',
+        qrContent: launchInfo.target,
+        meta: {},
+        capabilities: { autoQuery: false, authRequired: false }
+      };
+    }
     const shortInfo = extractWxShortLink(rawUrl);
     if (shortInfo) {
       return {
@@ -671,6 +712,7 @@
     formatDistance,
     sortLots,
     extractWxShortLink,
+    extractWxLaunch,
     sanitizePayUrl,
     sanitizeLotTarget,
     lotKey,

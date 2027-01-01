@@ -58,4 +58,34 @@ const withIds = core.SEED_LOTS.map((lot) => Object.assign({ _id: lot._id, fee: {
 const sorted = core.sortLots(withIds, null, 'seed_minicode_3');
 assert.strictEqual(sorted[0].name, '印享星停车');
 
+// 小程序 URL Link / URL Scheme：单击直接唤起
+const urlLink = 'https://wxaurl.cn/AbCdEf123';
+const urlLinkAlt = 'https://wxmpurl.cn/XyZ789?cq=k%3Dv';
+const schemeTicket = 'weixin://dl/business/?t=TICKET123';
+const schemePlain = 'weixin://dl/business/?appid=wx123&path=pages/index/index&query=a%3D1&env_version=release';
+assert.strictEqual(core.inferProviderFromUrl(urlLink).provider, 'wx_launch');
+assert.strictEqual(core.inferProviderFromUrl(urlLinkAlt).provider, 'wx_launch');
+assert.strictEqual(core.inferProviderFromUrl(schemeTicket).provider, 'wx_launch');
+assert.strictEqual(core.inferProviderFromUrl(schemePlain).provider, 'wx_launch');
+assert.strictEqual(core.extractWxLaunch(urlLink).type, 'link');
+assert.strictEqual(core.extractWxLaunch(schemeTicket).type, 'scheme');
+assert.strictEqual(core.extractWxLaunch('javascript:alert(1)'), null);
+assert.strictEqual(core.extractWxLaunch('weixin://'), null);
+assert.strictEqual(core.extractWxLaunch('weixin://dl/business/?appid=wx123'), null);
+assert.strictEqual(core.extractWxLaunch('weixin://evil/business/?t=1'), null);
+assert.strictEqual(core.extractWxLaunch('https://wxaurl.cn/'), null);
+assert.strictEqual(core.extractWxLaunch('https://example.com/abc'), null);
+assert.strictEqual(core.sanitizeLotTarget(schemeTicket), schemeTicket);
+assert.strictEqual(core.sanitizeLotTarget(schemePlain), schemePlain);
+assert.strictEqual(core.sanitizeLotTarget('weixin://evil/business/?t=1'), '');
+assert.strictEqual(core.buildPayTargetUrl({ provider: 'wx_launch', qrContent: urlLink }, '粤B12345'), urlLink);
+assert.strictEqual(core.buildPayTargetUrl({ provider: 'wx_launch', qrContent: schemeTicket }, ''), schemeTicket);
+assert.strictEqual(core.buildPayTargetUrl({ provider: 'wx_launch', qrContent: '#小程序://x/y' }, ''), '');
+
+const launchLot = Object.assign({ name: '印享星停车' }, core.inferProviderFromUrl(schemePlain));
+const launchRound = core.decodeSharePayload(core.encodeSharePayload([launchLot]));
+assert.strictEqual(launchRound.length, 1);
+assert.strictEqual(launchRound[0].provider, 'wx_launch');
+assert.strictEqual(launchRound[0].qrContent, schemePlain);
+
 console.log('core tests passed');

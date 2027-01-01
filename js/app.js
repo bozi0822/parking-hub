@@ -332,6 +332,7 @@
   }
 
   function subTextFor(lot, fee, flags) {
+    if (lot.provider === 'wx_launch') return '微信小程序 · 单击唤起';
     if (flags.isUnpaid) return lot.address || '提前缴好 · 出场不排队';
     if (flags.isFree) return '免费停车中 · 点击查看';
     if (flags.isNearby) return '离你较近 · 点击直达';
@@ -350,6 +351,7 @@
   }
 
   function payLabelFor(lot, fee, isUnpaid) {
+    if (lot.provider === 'wx_launch') return '打开小程序';
     if (isUnpaid) return '立即缴费';
     if (lot.provider === 'wx_minicode' || fee.status === 'minicode') return '查看小程序码';
     if (lot.provider === 'phone580' && !isWeChat()) return '查看缴费码';
@@ -381,6 +383,7 @@
 
   function statusTextFor(lot, flags) {
     const fee = flags.fee;
+    if (lot.provider === 'wx_launch') return { label: '缴费方式', value: '微信小程序 · 单击唤起' };
     if (!state.primaryPlate) return { label: '自动查费', value: '先设置车牌', plateCta: true };
     if (fee.status === 'no_order') return { label: '停车费', value: '暂无待缴' };
     if (fee.status === 'error') return { label: '查费提示', value: fee.message || '暂时无法查询' };
@@ -442,15 +445,21 @@
     card.dataset.index = String(index);
     card.dataset.id = lot._id;
     card.tabIndex = isActive ? -1 : 0;
-    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场` : `切换到${lot.name}`);
+    card.setAttribute('aria-label', isActive ? `${lot.name}，当前停车场，单击打开` : `切换到${lot.name}`);
     if (!isActive) card.setAttribute('role', 'button');
     card.addEventListener('click', (e) => {
       if (state.coverDragged) return;
-      if (Number(card.dataset.index) === state.coverIndex) return;
-      e.stopPropagation();
-      selectCover(Number(card.dataset.index));
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (Number(card.dataset.index) !== state.coverIndex) {
+        e.stopPropagation();
+        selectCover(Number(card.dataset.index));
+        return;
+      }
+      haptic('medium');
+      openLotPay(lot);
     });
     card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return;
       if (Number(card.dataset.index) === state.coverIndex) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -957,6 +966,21 @@
     $('fallbackModalMask').classList.remove('hidden');
   }
 
+  function launchWxMini(lot) {
+    const info = core.extractWxLaunch(lot.qrContent || '');
+    if (!info) {
+      showToast('小程序链接无效，请编辑更新');
+      return;
+    }
+    // 微信内 webview 会拦截 weixin:// scheme，只能走 https URL Link（微信会转成开放标签）
+    if (info.type === 'scheme' && isWeChat()) {
+      showToast('请点右上角，在浏览器中打开后唤起小程序', 2800);
+      return;
+    }
+    showToast(info.type === 'scheme' ? '正在唤起小程序…' : '正在打开小程序…', 1600);
+    window.location.href = info.target;
+  }
+
   function openLotPay(lot) {
     const shortInfo = core.extractWxShortLink((lot.meta && lot.meta.shortLink) || lot.qrContent || '');
     const idx = state.lots.findIndex((x) => x._id === lot._id);
@@ -964,6 +988,11 @@
       state.lots[idx].useCount = (Number(state.lots[idx].useCount) || 0) + 1;
       state.lots[idx].lastUsedAt = Date.now();
       saveLots(false);
+    }
+
+    if (lot.provider === 'wx_launch' || core.extractWxLaunch(lot.qrContent || '')) {
+      launchWxMini(lot);
+      return;
     }
 
     if (lot.provider === 'wx_minicode') {

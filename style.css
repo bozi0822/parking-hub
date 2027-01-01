@@ -2187,10 +2187,6 @@ a:focus-visible,
   will-change: transform, opacity;
 }
 
-.cover-card.is-active {
-  cursor: default;
-}
-
 .cover-disc {
   position: absolute;
   top: 50%;
