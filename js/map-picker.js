@@ -87,6 +87,8 @@
     }
     const point=normalized(s.map.getCenter());
     $('mapConfirmBtn').disabled=!(s.ready&&visible&&s.selected&&!s.moving&&zoom>=MIN_ZOOM&&valid(point));
+    if(s.moving) $('mapPin').classList.add('is-lifted');
+    else $('mapPin').classList.remove('is-lifted');
     if(s.moving) hint('移动地图，将图钉对准停车场入口');
     else if(!visible) {
       hint('正在加载图钉附近的地图，请稍候…');

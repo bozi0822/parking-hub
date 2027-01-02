@@ -130,4 +130,25 @@ assert.ok(core.parseMapLocation('https://surl.amap.com/abc').ok === false);
 assert.ok(core.parseMapLocation('200,99','wgs84').ok === false);
 assert.ok(core.parseMapLocation('116.39,39.91','wgs84').warning.includes('精度'));
 assert.strictEqual(core.sortLots([{_id:'address',locationLabel:'地址'}],publicPoint,'')[0].distanceMeters,null);
+
+// Share token extraction & import analysis (including encoded/query/update/unchanged)
+const sampleToken = core.encodeSharePayload([
+  { name: '太古汇地下车库', qrContent: 'https://wxydt.yidianting.xin/taikoo', provider: 'ydt', address: '天河路383号' },
+  Object.assign({}, kapark, { name: '互助停车（新名）' })
+]);
+assert.strictEqual(core.extractShareToken(`#share=${sampleToken}`, ''), sampleToken);
+assert.strictEqual(core.extractShareToken(`#foo=1&share=${sampleToken}`, ''), sampleToken);
+assert.strictEqual(core.extractShareToken('', `?share=${encodeURIComponent(sampleToken)}`), sampleToken);
+assert.strictEqual(core.extractShareToken(`#share%3D${encodeURIComponent(sampleToken)}`, ''), sampleToken);
+assert.strictEqual(core.extractShareToken('', ''), '');
+const shareAnalysis = core.analyzeShareImport(core.SEED_LOTS, core.decodeSharePayload(sampleToken));
+assert.strictEqual(shareAnalysis.total, 2);
+assert.strictEqual(shareAnalysis.freshCount, 1);
+assert.strictEqual(shareAnalysis.updatableCount, 1);
+assert.strictEqual(shareAnalysis.unchangedCount, 0);
+const sameAnalysis = core.analyzeShareImport(core.SEED_LOTS, core.decodeSharePayload(core.encodeSharePayload(core.SEED_LOTS)));
+assert.strictEqual(sameAnalysis.freshCount, 0);
+assert.strictEqual(sameAnalysis.updatableCount, 0);
+assert.strictEqual(sameAnalysis.unchangedCount, 4);
+
 console.log('core tests passed');

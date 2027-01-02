@@ -10,6 +10,7 @@
   const KEY_DISMISSED_SEEDS = 'park_h5_dismissed_seeds_v1';
   const KEY_THEME = 'park_h5_theme_v1';
   const KEY_SMART = 'park_h5_smart_v1';
+  const KEY_HAPTIC_LEVEL = 'park_h5_haptic_level_v1';
   let deferredInstallPrompt = null;
   const ALPHA_ROWS = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -37,6 +38,7 @@
     coverDragStepPx: 200,
     coverFront: -1,
     themeMode: 'auto',
+    hapticLevel: 'standard',
     nearbyLocation: null,
     nearbyPending: false,
     selectionRevision: 0,
@@ -113,21 +115,42 @@
     if (autoDesc) {
       autoDesc.textContent = `18:00–06:00 自动切换 · 当前${effective === 'dark' ? '深色' : '浅色'}`;
     }
+    document.querySelectorAll('[data-haptic-level]').forEach((option) => {
+      const active = option.dataset.hapticLevel === state.hapticLevel;
+      option.classList.toggle('is-active', active);
+      option.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
   }
 
-  function setThemeMode(mode) {
+  function setThemeMode(mode, originEvent) {
     const next = normalizeThemeMode(mode);
     const previous = resolveTheme(state.themeMode);
     state.themeMode = next;
     try { localStorage.setItem(KEY_THEME, next); } catch {}
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (previous !== resolveTheme(next) && document.startViewTransition && !reduceMotion && originEvent && originEvent.clientX) {
+      const x = originEvent.clientX;
+      const y = originEvent.clientY;
+      const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      const transition = document.startViewTransition(() => applyTheme());
+      transition.ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+          { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+        );
+      }).catch(() => {});
+      return;
+    }
     applyTheme();
-    if (previous !== resolveTheme(next) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      document.querySelector('.page')?.animate?.([{ opacity: .86 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    if (previous !== resolveTheme(next) && !reduceMotion) {
+      document.querySelector('.page')?.animate?.([{ opacity: .88 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
   }
 
   function initTheme() {
     state.themeMode = loadThemeMode();
+    const savedHaptic = localStorage.getItem(KEY_HAPTIC_LEVEL);
+    state.hapticLevel = savedHaptic === 'soft' || savedHaptic === 'crisp' ? savedHaptic : 'standard';
     applyTheme();
     setInterval(() => {
       if (state.themeMode === 'auto') applyTheme();
@@ -241,7 +264,11 @@
   let lastHapticUntil = -Infinity;
 
   function haptic(kind = 'light') {
-    const pattern = typeof kind === 'number' ? kind : (HAPTIC_PATTERNS[kind] || HAPTIC_PATTERNS.light);
+    const raw = typeof kind === 'number' ? kind : (HAPTIC_PATTERNS[kind] || HAPTIC_PATTERNS.light);
+    const scale = state.hapticLevel === 'soft' ? 0.65 : state.hapticLevel === 'crisp' ? 1.35 : 1;
+    const pattern = Array.isArray(raw)
+      ? raw.map((n, i) => (i % 2 === 0 ? Math.max(4, Math.round(n * scale)) : n))
+      : Math.max(4, Math.round(raw * scale));
     const now = performance.now();
     const priority = HAPTIC_PRIORITY[kind] ?? 0;
     // Ignore repeated ticks; important results may replace a preceding tap.
@@ -249,8 +276,16 @@
     lastHapticAt = now;
     lastHapticPriority = priority;
     lastHapticUntil = now + (Array.isArray(pattern) ? pattern.reduce((sum, n) => sum + n, 0) : pattern);
-    if (!navigator.vibrate || document.visibilityState === 'hidden') return;
-    try { navigator.vibrate(pattern); } catch {}
+    if (document.visibilityState === 'hidden') return;
+    if (navigator.vibrate) {
+      try { navigator.vibrate(pattern); } catch {}
+    } else if (priority <= 2) {
+      // iOS 17.4+ Safari Taptic Engine switch channel (propagation stopped in bindEvents)
+      const iosLabel = $('iosHapticLabel');
+      if (iosLabel) {
+        try { iosLabel.click(); } catch {}
+      }
+    }
   }
 
   function attachRipple(el) {
@@ -290,6 +325,14 @@
     $('undoText').textContent = message;
     $('undoBar').classList.remove('hidden');
     document.body.classList.add('undo-visible');
+    const fill = $('undoProgressFill');
+    if (fill) {
+      fill.style.transition = 'none';
+      fill.style.transform = 'scaleX(1)';
+      void fill.offsetWidth;
+      fill.style.transition = 'transform 8s linear';
+      fill.style.transform = 'scaleX(0)';
+    }
     undoTimer = setTimeout(closeUndo, 8000);
     haptic('destructive');
   }
@@ -353,10 +396,15 @@
   function renderPlatePill() {
     const dot = $('plateDot');
     const txt = $('plateText');
-    $('plateBtn').classList.toggle('has-plate', Boolean(state.primaryPlate));
-    if (state.primaryPlate) {
+    const btn = $('plateBtn');
+    const has = Boolean(state.primaryPlate);
+    const nev = has && core.isNevPlate(state.primaryPlate);
+    btn.classList.toggle('has-plate', has);
+    btn.classList.toggle('plate-ev', nev);
+    btn.classList.toggle('plate-blue', has && !nev);
+    if (has) {
       txt.textContent = core.formatPlate(state.primaryPlate);
-      dot.classList.toggle('plate-dot-nev', core.isNevPlate(state.primaryPlate));
+      dot.classList.toggle('plate-dot-nev', nev);
     } else {
       txt.textContent = '设置车牌';
       dot.classList.remove('plate-dot-nev');
@@ -425,10 +473,9 @@
   }
 
   function makeLotThumb(lot, className) {
-    const btn = createEl('button', className);
-    btn.type = 'button';
-    btn.setAttribute('aria-label', `查看${lot.name}缴费码`);
-    btn.title = lot.fallbackImage ? '查看二维码原图' : '查看缴费链接';
+    const box = createEl('div', className);
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = '<span class="vf tl"></span><span class="vf tr"></span><span class="vf bl"></span><span class="vf br"></span>';
     if (lot.fallbackImage) {
       const img = document.createElement('img');
       img.src = lot.fallbackImage;
@@ -436,17 +483,81 @@
       img.draggable = false;
       img.loading = 'lazy';
       img.decoding = 'async';
-      btn.appendChild(img);
+      box.appendChild(img);
     } else {
       const letter = (String(lot.name || 'P').trim().slice(0, 1) || 'P');
-      btn.appendChild(createEl('span', 'thumb-letter', letter));
+      box.appendChild(createEl('span', 'thumb-letter', letter));
     }
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    return box;
+  }
+
+  function triggerCardPayPulse(cardEl) {
+    const payBtn = cardEl?.querySelector?.('.cover-pay');
+    if (!payBtn) return;
+    payBtn.classList.remove('is-triggered');
+    void payBtn.offsetWidth;
+    payBtn.classList.add('is-triggered');
+  }
+
+  function openLotDetail(lot) {
+    if (!lot) return;
+    const thumbBox = $('detailThumbBox');
+    const img = $('detailImg');
+    if (lot.fallbackImage) {
+      thumbBox.classList.remove('is-empty');
+      img.src = lot.fallbackImage;
+      img.classList.remove('hidden');
+      thumbBox.querySelector('.thumb-letter')?.remove();
+    } else {
+      thumbBox.classList.add('is-empty');
+      img.removeAttribute('src');
+      img.classList.add('hidden');
+      if (!thumbBox.querySelector('.thumb-letter')) {
+        thumbBox.appendChild(createEl('span', 'thumb-letter', (String(lot.name || 'P').trim().slice(0, 1) || 'P')));
+      }
+    }
+    $('detailName').textContent = lot.name || '未命名停车场';
+    $('detailAddress').textContent = lot.address || lot.locationLabel || '轻触卡片直接前往官方缴费页';
+    const badges = $('detailBadges');
+    badges.innerHTML = '';
+    if (state.smartEnabled && state.recommendation?.id === lot._id) {
+      badges.appendChild(createEl('span', 'detail-badge is-smart', '智能推荐'));
+    }
+    const providerLabel = lot.provider === 'wx_minicode' ? '微信小程序码'
+      : lot.provider === 'wx_launch' ? '小程序直达'
+      : lot.provider === 'wx_shortlink' ? '小程序链接'
+      : lot.provider === 'kapark' ? '互助停车'
+      : lot.provider === 'ydt' ? '一点停'
+      : lot.provider === 'phone580' ? '智能停车平台'
+      : '常用停车场';
+    badges.appendChild(createEl('span', 'detail-badge', providerLabel));
+    $('detailMode').textContent = statusTextFor(lot);
+    $('detailDist').textContent = Number.isFinite(lot.distanceMeters) ? core.formatDistance(lot.distanceMeters) : (core.isValidCoord(lot.location) ? '已设坐标' : '未定位');
+    $('detailCoords').textContent = core.isValidCoord(lot.location)
+      ? `${lot.location.latitude.toFixed(3)}°N, ${lot.location.longitude.toFixed(3)}°E`
+      : '未设置';
+    const count = Number(lot.useCount) || 0;
+    $('detailHabit').textContent = count > 0 ? `累计使用 ${count} 次` : '常用收藏';
+    const target = core.sanitizeLotTarget(lot.qrContent || '');
+    $('detailUrlBox').textContent = target || '仅保存原图，请使用微信扫一扫或长按识别';
+
+    $('detailPayBtn').textContent = payLabelFor(lot);
+    $('detailPayBtn').onclick = () => {
+      $('lotDetailMask').classList.add('hidden');
+      haptic('medium');
+      openLotPay(lot);
+    };
+    $('detailQrBtn').onclick = () => {
+      $('lotDetailMask').classList.add('hidden');
       haptic('selection');
       openFallback(lot, lot.provider);
-    });
-    return btn;
+    };
+    $('detailEditBtn').onclick = () => {
+      $('lotDetailMask').classList.add('hidden');
+      haptic('selection');
+      openEditLot(lot);
+    };
+    $('lotDetailMask').classList.remove('hidden');
   }
 
   function buildCoverStatus(lot) {
@@ -470,13 +581,14 @@
     if (!isActive) card.setAttribute('role', 'button');
     card.addEventListener('click', (e) => {
       if (state.coverDragged) return;
-      if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (e.target && e.target.closest && e.target.closest('.cover-tool')) return;
       if (Number(card.dataset.index) !== state.coverIndex) {
         e.stopPropagation();
         selectCover(Number(card.dataset.index));
         return;
       }
-      // The card and the explicit payment button use exactly the same action.
+      // Single tap ANYWHERE on the active card triggers payment!
+      triggerCardPayPulse(card);
       haptic('medium');
       openLotPay(lot);
     });
@@ -490,6 +602,7 @@
     });
 
     const sleeve = createEl('div', 'cover-sleeve');
+    sleeve.appendChild(createEl('div', 'cover-glare'));
     card.appendChild(sleeve);
 
     const body = createEl('div', 'cover-body');
@@ -508,10 +621,11 @@
     sleeve.appendChild(body);
 
     const actions = createEl('div', 'cover-actions');
-    const payBtn = createEl('button', 'cover-pay', payLabelFor(lot));
+    const payBtn = createEl('button', 'cover-pay shimmer', payLabelFor(lot));
     payBtn.type = 'button';
     payBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      triggerCardPayPulse(card);
       haptic('medium');
       openLotPay(lot);
     });
@@ -578,8 +692,11 @@
       const x = d * spread;
       const scale = Math.max(0.7, 1 - Math.min(abs, 2.4) * 0.11);
       const opacity = Math.max(0, 1 - abs * abs);
-      card.style.transform = `translate3d(-50%, -50%, 0) translateX(${x.toFixed(2)}px) scale(${scale.toFixed(3)})`;
+      const ry = Math.max(-22, Math.min(22, -d * 18));
+      card.style.transform = `translate3d(-50%, -50%, 0) translateX(${x.toFixed(2)}px) perspective(1100px) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
       card.style.opacity = opacity.toFixed(3);
+      card.style.setProperty('--glare-x', `${(-d * 85).toFixed(1)}%`);
+      card.style.setProperty('--glare-o', abs > 0.04 ? Math.min(0.85, abs * 0.9).toFixed(2) : '0');
     }
   }
 
@@ -723,7 +840,7 @@
     const above = Math.max(0, rect.top - top - 16);
     const upward = below < Math.min(220, menu.scrollHeight + 8) && above > below;
     menu.classList.toggle('opens-up', upward);
-    menu.style.setProperty('--lot-menu-height', `${Math.max(64, Math.min(356, upward ? above : below))}px`);
+    menu.style.setProperty('--lot-menu-height', `${Math.max(64, Math.min(430, upward ? above : below))}px`);
   }
 
   function focusLotOption(index) {
@@ -738,11 +855,13 @@
 
   function closeLotMenu(restoreFocus = false) {
     const menu = $('lotMenu');
+    const backdrop = $('lotMenuBackdrop');
     const button = $('lotPickerBtn');
     if (restoreFocus && lotMenuIsOpen()) button.focus({ preventScroll: true });
     menu.inert = true;
     menu.setAttribute('aria-hidden', 'true');
     menu.classList.add('hidden');
+    if (backdrop) backdrop.classList.add('hidden');
     button.setAttribute('aria-expanded', 'false');
   }
 
@@ -750,9 +869,11 @@
     if (!state.coverLots.length) return;
     state.userSelected = true;
     const menu = $('lotMenu');
+    const backdrop = $('lotMenuBackdrop');
     menu.inert = false;
     menu.setAttribute('aria-hidden', 'false');
     menu.classList.remove('hidden');
+    if (backdrop) backdrop.classList.remove('hidden');
     $('lotPickerBtn').setAttribute('aria-expanded', 'true');
     fitLotMenu();
     focusLotOption(state.coverIndex);
@@ -782,10 +903,12 @@
       }
     });
     document.addEventListener('pointerdown', event => {
+      if (event.target.closest?.('#iosHapticLabel')) return;
       const outside = lotMenuIsOpen() && !event.target.closest?.('.lot-select-wrap');
       state.dismissMenuTap = Boolean(outside && event.target.closest?.('#coverStage'));
       if (outside) closeLotMenu(false);
     }, true);
+    $('lotMenuBackdrop')?.addEventListener('click', () => closeLotMenu(true));
     window.addEventListener('resize', () => { if (lotMenuIsOpen()) fitLotMenu(); });
     window.visualViewport?.addEventListener('resize', () => { if (lotMenuIsOpen()) fitLotMenu(); });
   }
@@ -885,6 +1008,8 @@
         state.coverDragRaf = null;
       }
       const wasHorizontal = drag.horizontal;
+      const dyEnd = event.clientY - drag.startY;
+      const dxEnd = event.clientX - drag.startX;
       const max = Math.max(0, state.coverLots.length - 1);
       let vel = drag.vel;
       if (performance.now() - drag.lastTime > 120) vel = 0;
@@ -892,7 +1017,17 @@
       drag = null;
       stage.classList.remove('is-dragging');
       state.coverDragVelocity = 0;
-      if (!wasHorizontal) { animateCoverTo(state.coverIndex, 0); return; }
+      if (!wasHorizontal) {
+        if (event.type === 'pointerup' && dyEnd > 56 && Math.abs(dyEnd) > Math.abs(dxEnd) * 1.4 && state.coverLots[state.coverIndex]) {
+          haptic('medium');
+          state.coverDragged = true;
+          openLotDetail(state.coverLots[state.coverIndex]);
+          dragReset = setTimeout(() => { state.coverDragged = false; }, 350);
+          return;
+        }
+        animateCoverTo(state.coverIndex, 0);
+        return;
+      }
 
       const clamped = Math.max(-0.25, Math.min(max + 0.25, state.coverPos));
       const projected = clamped + vel * 0.16;
@@ -953,6 +1088,19 @@
     select.innerHTML = '';
     menu.innerHTML = '';
     $('statusLeft').textContent = `${state.lots.length} 个停车场`;
+    const stripMode = $('stripMode');
+    if (stripMode) {
+      stripMode.classList.remove('is-dist', 'is-off');
+      if (state.nearbyLocation) {
+        stripMode.classList.add('is-dist');
+        stripMode.innerHTML = '<i></i>距离优先';
+      } else if (state.smartEnabled) {
+        stripMode.innerHTML = '<i></i>智能推荐';
+      } else {
+        stripMode.classList.add('is-off');
+        stripMode.innerHTML = '<i></i>手动排序';
+      }
+    }
     const smart = $('smartBtn');
     const smartLabel = state.smartEnabled ? '关闭智能置顶' : '开启智能置顶';
     smart.setAttribute('aria-pressed', String(state.smartEnabled));
@@ -993,19 +1141,72 @@
 
     stage.innerHTML = '';
     dots.innerHTML = '';
+    const menuHead = createEl('div', 'lot-menu-head');
+    menuHead.appendChild(createEl('span', '', `已保存 ${lots.length} 个停车场`));
+    menuHead.appendChild(createEl('span', '', '点击切换 · 下拉卡片看详情'));
+    menu.appendChild(menuHead);
     lots.forEach((lot, index) => {
       const option = createEl('option', '', lot.name);
       option.value = lot._id;
       select.appendChild(option);
+      const isSmart = state.smartEnabled && state.recommendation?.id === lot._id;
       const choice = createEl('button', 'lot-option');
       choice.type = 'button';
       choice.setAttribute('role', 'option');
       choice.setAttribute('aria-selected', 'false');
       choice.tabIndex = -1;
-      choice.appendChild(createEl('span', 'lot-option-name', lot.name));
+      choice.style.animationDelay = `${Math.min(index, 6) * 38}ms`;
+
+      const thumbBox = createEl('span', 'menu-thumb-box');
+      if (lot.fallbackImage) {
+        const img = document.createElement('img');
+        img.src = lot.fallbackImage;
+        img.alt = '';
+        img.loading = 'lazy';
+        thumbBox.appendChild(img);
+      } else {
+        thumbBox.appendChild(createEl('span', 'thumb-letter', (String(lot.name || 'P').trim().slice(0, 1) || 'P')));
+      }
+      choice.appendChild(thumbBox);
+
+      const body = createEl('span', 'menu-item-body');
+      const titleRow = createEl('span', 'menu-title-row');
+      titleRow.appendChild(createEl('span', 'lot-option-name', lot.name));
+      const tagLabel = isSmart ? '智能推荐'
+        : lot.provider === 'wx_minicode' ? '小程序码'
+        : lot.provider === 'wx_launch' ? '小程序'
+        : lot.provider === 'kapark' ? '互助停车'
+        : lot.provider === 'ydt' ? '一点停'
+        : lot.provider === 'phone580' ? '智能平台'
+        : '常用';
+      titleRow.appendChild(createEl('span', `menu-tag${isSmart ? ' is-smart' : ''}`, tagLabel));
+      body.appendChild(titleRow);
+      body.appendChild(createEl('span', 'menu-lot-addr', lot.address || lot.locationLabel || '轻触卡片直接去缴费'));
+      const metaRow = createEl('span', 'menu-lot-meta');
+      if (Number.isFinite(lot.distanceMeters)) {
+        metaRow.appendChild(createEl('span', 'is-dist', `距 ${core.formatDistance(lot.distanceMeters)}`));
+      }
+      metaRow.appendChild(createEl('span', '', lot.qrContent ? '一键直达' : '微信扫码'));
+      if (core.isValidCoord(lot.location)) metaRow.appendChild(createEl('span', '', '已设坐标'));
+      body.appendChild(metaRow);
+      choice.appendChild(body);
+
+      const side = createEl('span', 'menu-item-side');
       const mark = createEl('span', 'lot-option-check');
       mark.setAttribute('aria-hidden', 'true');
-      choice.appendChild(mark);
+      side.appendChild(mark);
+      const detailPill = createEl('span', 'menu-detail-btn', '详情');
+      detailPill.setAttribute('role', 'button');
+      detailPill.setAttribute('aria-label', `查看${lot.name}详情`);
+      detailPill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectCover(index);
+        closeLotMenu(false);
+        openLotDetail(lot);
+      });
+      side.appendChild(detailPill);
+      choice.appendChild(side);
+
       choice.addEventListener('click', () => { selectCover(index); closeLotMenu(true); });
       menu.appendChild(choice);
       stage.appendChild(buildCoverCard(lot, index));
@@ -1278,10 +1479,25 @@
     renderKeyboard();
   }
 
+  function showKeyPreview(btn, ch) {
+    const preview = $('keyPreview');
+    const sheet = btn?.closest?.('.pk-sheet');
+    if (!preview || !sheet) return;
+    const sheetRect = sheet.getBoundingClientRect();
+    const rect = btn.getBoundingClientRect();
+    preview.textContent = ch;
+    preview.style.left = `${rect.left - sheetRect.left + rect.width / 2}px`;
+    preview.style.top = `${rect.top - sheetRect.top}px`;
+    preview.classList.remove('hidden');
+    clearTimeout(showKeyPreview._timer);
+    showKeyPreview._timer = setTimeout(() => preview.classList.add('hidden'), 180);
+  }
+
   function renderKeyboard() {
     if ($('plateInput').value !== state.kbPlate) $('plateInput').value = state.kbPlate;
     const slotsEl = $('kbSlots');
     slotsEl.innerHTML = '';
+    slotsEl.classList.toggle('is-ev-mode', state.kbPlate.length === 8);
     for (let i = 0; i < 8; i += 1) {
       const ch = state.kbPlate[i] || '';
       const slot = createEl('button', `pk-slot ${i === 7 ? 'pk-slot-nev' : ''} ${state.kbCursor === i ? 'pk-slot-active' : ''}`);
@@ -1312,6 +1528,7 @@
         const b = createEl('button', 'pk-key', prov);
         b.type = 'button';
         b.addEventListener('click', () => {
+          showKeyPreview(b, prov);
           placeKbChar(prov);
         });
         grid.appendChild(b);
@@ -1327,7 +1544,10 @@
           b.type = 'button';
           b.disabled = disabled;
           b.addEventListener('click', () => {
-            if (!disabled) placeKbChar(ch);
+            if (!disabled) {
+              showKeyPreview(b, ch);
+              placeKbChar(ch);
+            }
           });
           r.appendChild(b);
         });
@@ -1649,19 +1869,132 @@
     savePinned();
   }
 
+  function clearShareParamFromUrl() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('share');
+      let nextHash = url.hash || '';
+      if (/share=/i.test(nextHash) || /share%3D/i.test(nextHash)) nextHash = '';
+      history.replaceState(null, '', url.pathname + (url.search || '') + nextHash);
+    } catch {
+      try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
+    }
+  }
+
   function checkIncomingShare() {
-    const hash = window.location.hash || '';
-    const m = hash.match(/share=([A-Za-z0-9\-_]+)/);
-    if (!m) return;
-    const shared = core.decodeSharePayload(m[1]);
-    if (shared.length === 0) { showToast('分享链接无效或已损坏'); return; }
+    const token = core.extractShareToken(window.location.hash, window.location.search);
+    if (!token) return;
+    const shared = core.decodeSharePayload(token);
+    if (shared.length === 0) {
+      state.pendingShareLots = [];
+      showToast('分享链接无效或已损坏');
+      return;
+    }
     state.pendingShareLots = shared;
-    const existing = new Set(state.lots.map(core.lotKey));
-    const fresh = new Set(shared.map(core.lotKey).filter(key => key && !existing.has(key))).size;
-    $('shareBannerText').textContent = `收到 ${shared.length} 个停车码 · ${fresh} 个新码`;
-    $('shareImportBtn').textContent = fresh ? '导入新码' : '已全部添加';
-    $('shareImportBtn').disabled = !fresh;
+    const analysis = core.analyzeShareImport(state.lots, shared);
+    const btn = $('shareImportBtn');
+    btn.disabled = false;
+    if (analysis.freshCount > 0) {
+      const updateSuffix = analysis.updatableCount > 0 ? ` · ${analysis.updatableCount} 个可更新` : '';
+      $('shareBannerText').textContent = `收到 ${analysis.total} 个停车码 · ${analysis.freshCount} 个新码${updateSuffix}`;
+      btn.textContent = '立即导入';
+      btn.dataset.shareAction = 'import';
+    } else if (analysis.updatableCount > 0) {
+      $('shareBannerText').textContent = `收到 ${analysis.total} 个停车码 · ${analysis.updatableCount} 个信息有更新`;
+      btn.textContent = '立即更新';
+      btn.dataset.shareAction = 'update';
+    } else {
+      $('shareBannerText').textContent = `收到 ${analysis.total} 个停车码 · 均已在列表中`;
+      btn.textContent = '知道了';
+      btn.dataset.shareAction = 'ack';
+    }
     $('shareBanner').classList.remove('hidden');
+  }
+
+  function applyIncomingShareImport() {
+    let incoming = state.pendingShareLots.slice();
+    if (!incoming.length) {
+      const token = core.extractShareToken(window.location.hash, window.location.search);
+      if (token) incoming = core.decodeSharePayload(token);
+    }
+    if (!incoming.length) {
+      showToast('分享内容已失效，请让家人重新分享');
+      $('shareBanner').classList.add('hidden');
+      clearShareParamFromUrl();
+      return;
+    }
+    const now = Date.now();
+    const next = state.lots.slice();
+    const dismissed = loadDismissedSeeds();
+    let added = 0;
+    let updated = 0;
+    let skipped = 0;
+    let firstId = '';
+
+    incoming.forEach((lot, i) => {
+      const key = core.lotKey(lot);
+      if (!key) return;
+      const idx = next.findIndex((x) => core.lotKey(x) === key);
+      if (idx >= 0) {
+        const prev = next[idx];
+        const nextName = String(lot.name || '').trim() || prev.name;
+        const nextAddr = lot.address !== undefined ? String(lot.address || '').trim() : prev.address;
+        const nextProv = lot.provider || prev.provider;
+        const nextMeta = lot.meta && typeof lot.meta === 'object' ? Object.assign({}, prev.meta || {}, lot.meta) : prev.meta;
+        const changed = nextName !== prev.name || nextAddr !== (prev.address || '') || nextProv !== prev.provider || JSON.stringify(nextMeta || {}) !== JSON.stringify(prev.meta || {});
+        if (changed) {
+          // Preserve receiver's local location, usage history, and custom fallbackImage.
+          next[idx] = Object.assign({}, prev, {
+            name: nextName,
+            address: nextAddr,
+            provider: nextProv,
+            meta: nextMeta,
+            capabilities: lot.capabilities || prev.capabilities,
+            fallbackImage: prev.fallbackImage || lot.fallbackImage || '',
+            updatedAt: now
+          });
+          updated += 1;
+          firstId ||= prev._id;
+        } else {
+          skipped += 1;
+        }
+      } else {
+        const entry = Object.assign({
+          _id: `share_${now}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          useCount: 0,
+          lastUsedAt: 0,
+          createdAt: now,
+          updatedAt: now
+        }, lot);
+        next.push(entry);
+        added += 1;
+        firstId ||= entry._id;
+        dismissed.delete(key);
+        const seed = core.SEED_LOTS.find((s) => core.lotKey(s) === key);
+        if (seed && seed._id) dismissed.delete(seed._id);
+      }
+    });
+
+    if (added > 0 || updated > 0) {
+      if (!commitLots(next)) return;
+      saveDismissedSeeds(dismissed);
+      if (firstId) selectSavedLot(firstId);
+      state.pendingShareLots = [];
+      $('shareBanner').classList.add('hidden');
+      clearShareParamFromUrl();
+      renderLots();
+      const parts = [];
+      if (added > 0) parts.push(`新增 ${added} 个`);
+      if (updated > 0) parts.push(`更新 ${updated} 个`);
+      if (skipped > 0) parts.push(`跳过 ${skipped} 个重复`);
+      showToast(`已导入：${parts.join(' · ')}`);
+      return;
+    }
+
+    state.pendingShareLots = [];
+    $('shareBanner').classList.add('hidden');
+    clearShareParamFromUrl();
+    showToast(`这 ${incoming.length} 个停车码已在你的列表中`);
   }
 
   function bindHaptics() {
@@ -1733,10 +2066,27 @@
       $('themeSheetMask').classList.remove('hidden');
     });
     $('closeThemeSheetBtn').addEventListener('click', () => $('themeSheetMask').classList.add('hidden'));
+    const iosHapticEl = $('iosHapticLabel');
+    if (iosHapticEl) iosHapticEl.addEventListener('click', (e) => e.stopPropagation());
+    window.addEventListener('hashchange', checkIncomingShare);
+    $('closeDetailSheetBtn')?.addEventListener('click', () => $('lotDetailMask').classList.add('hidden'));
+    $('hapticPingBtn')?.addEventListener('click', () => {
+      haptic('success');
+      showToast(`触感波形预览（${state.hapticLevel === 'soft' ? '柔和' : state.hapticLevel === 'crisp' ? '强劲' : '标准'}）`);
+    });
+    document.querySelectorAll('[data-haptic-level]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.hapticLevel = btn.dataset.hapticLevel === 'soft' || btn.dataset.hapticLevel === 'crisp' ? btn.dataset.hapticLevel : 'standard';
+        try { localStorage.setItem(KEY_HAPTIC_LEVEL, state.hapticLevel); } catch {}
+        applyTheme();
+        haptic('medium');
+      });
+    });
+
     document.querySelectorAll('.theme-option').forEach((option) => {
-      option.addEventListener('click', () => {
+      option.addEventListener('click', (e) => {
         const mode = normalizeThemeMode(option.dataset.themeMode);
-        setThemeMode(mode);
+        setThemeMode(mode, e);
         $('themeSheetMask').classList.add('hidden');
         const effective = resolveTheme(mode);
         showToast(mode === 'auto'
@@ -1825,20 +2175,11 @@
       await copyWithFeedback(shareUrl, '已复制分享链接，发给家人就能一起用');
     });
 
-    $('shareImportBtn').addEventListener('click', () => {
-      const result = upsertLots(state.pendingShareLots, true);
-      if (!result.ok) return;
-      selectSavedLot(result.firstId);
-      state.pendingShareLots = [];
-      $('shareBanner').classList.add('hidden');
-      try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
-      showToast(`已导入 ${result.added} 个，跳过 ${result.skipped} 个重复停车场`);
-      renderLots();
-    });
+    $('shareImportBtn').addEventListener('click', applyIncomingShareImport);
     $('shareDismissBtn').addEventListener('click', () => {
       state.pendingShareLots = [];
       $('shareBanner').classList.add('hidden');
-      try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
+      clearShareParamFromUrl();
     });
 
     $('albumInput').addEventListener('change', async (e) => {
@@ -2144,7 +2485,7 @@
     });
 
     // Dialog focus, escape, background tapping and form-session invalidation.
-    const dialogs = ['mapMask', 'plateSheetMask', 'themeSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].map($);
+    const dialogs = ['mapMask', 'lotDetailMask', 'plateSheetMask', 'themeSheetMask', 'kbMask', 'addSheetMask', 'fallbackModalMask'].map($);
     let activeDialog = null;
     let returnFocus = null;
     let addSheetWasOpen = false;

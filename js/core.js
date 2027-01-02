@@ -636,6 +636,60 @@
     return bytes;
   }
 
+  function extractShareToken(hash, search) {
+    const sources = [String(hash || ''), String(search || '')];
+    for (const raw of sources) {
+      if (!raw) continue;
+      let decoded = raw;
+      try { decoded = decodeURIComponent(raw); } catch (err) {}
+      const candidates = [raw, decoded];
+      for (const s of candidates) {
+        const m = s.match(/(?:^|[#?&;])share=([A-Za-z0-9\-_+=]+)/i);
+        if (m && m[1]) return m[1].replace(/=+$/, '');
+      }
+    }
+    return '';
+  }
+
+  function analyzeShareImport(existingLots, sharedLots) {
+    const existing = Array.isArray(existingLots) ? existingLots : [];
+    const shared = Array.isArray(sharedLots) ? sharedLots : [];
+    const existingMap = new Map();
+    existing.forEach((lot) => {
+      const key = lotKey(lot);
+      if (key && !existingMap.has(key)) existingMap.set(key, lot);
+    });
+    const seenShare = new Set();
+    let freshCount = 0;
+    let updatableCount = 0;
+    let unchangedCount = 0;
+    shared.forEach((lot) => {
+      const key = lotKey(lot);
+      if (!key || seenShare.has(key)) return;
+      seenShare.add(key);
+      const prev = existingMap.get(key);
+      if (!prev) {
+        freshCount += 1;
+        return;
+      }
+      const nextName = String(lot.name || '').trim();
+      const prevName = String(prev.name || '').trim();
+      const nextAddr = String(lot.address || '').trim();
+      const prevAddr = String(prev.address || '').trim();
+      const nextProv = String(lot.provider || 'generic');
+      const prevProv = String(prev.provider || 'generic');
+      const nextMeta = lot.meta && typeof lot.meta === 'object' ? lot.meta : {};
+      const prevMeta = prev.meta && typeof prev.meta === 'object' ? prev.meta : {};
+      const metaChanged = Object.keys(nextMeta).some((k) => JSON.stringify(nextMeta[k]) !== JSON.stringify(prevMeta[k]));
+      if (nextName !== prevName || nextAddr !== prevAddr || nextProv !== prevProv || metaChanged) {
+        updatableCount += 1;
+      } else {
+        unchangedCount += 1;
+      }
+    });
+    return { total: seenShare.size, freshCount, updatableCount, unchangedCount };
+  }
+
   function encodeSharePayload(lots) {
     const minimal = (Array.isArray(lots) ? lots : [])
       .map((l) => {
@@ -867,6 +921,8 @@
     sanitizeLotTarget,
     lotKey,
     buildPayTargetUrl,
+    extractShareToken,
+    analyzeShareImport,
     encodeSharePayload,
     decodeSharePayload,
     inferProviderFromUrl
