@@ -176,35 +176,17 @@
     state.primaryPlate = core.normalizePlate(localStorage.getItem(KEY_PRIMARY) || '') || state.plates[0] || '';
     const storedLots = localStorage.getItem(KEY_LOTS);
     if (storedLots === null) {
-      const now = Date.now();
-      state.lots = core.SEED_LOTS.map((seed, i) => Object.assign({
-        _id: seed._id || `seed_${now}_${i}`,
-        useCount: 0,
-        lastUsedAt: 0,
-        createdAt: now,
-        updatedAt: now
-      }, seed));
-      saveLots();
+      // New users start with an empty list; never auto-inject sample lots.
+      state.lots = [];
     } else {
       try {
         const l = JSON.parse(storedLots || '[]');
         state.lots = Array.isArray(l) ? l : [];
       } catch { state.lots = []; }
-      if (state.lots.length > 0 && typeof core.mergeMissingSeeds === 'function') {
-        const merged = core.mergeMissingSeeds(state.lots, core.SEED_LOTS, loadDismissedSeeds());
-        if (merged.addedCount > 0) {
-          state.lots = merged.lots;
-          saveLots();
-        }
-      }
     }
 
     state.smartEnabled = localStorage.getItem(KEY_SMART) !== 'off';
     state.pinnedId = localStorage.getItem(KEY_PINNED) || '';
-    if (!state.pinnedId) {
-      const defaultPin = state.lots.find((l) => l._id === 'seed_kapark_1');
-      state.pinnedId = defaultPin ? defaultPin._id : '';
-    }
     if (state.pinnedId && !state.lots.some((l) => l._id === state.pinnedId)) {
       state.pinnedId = '';
     }

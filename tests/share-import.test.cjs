@@ -13,7 +13,7 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
     args: ['--no-sandbox']
   });
   try {
-    // Scenario A: Fresh user opens share link with a brand-new lot -> clicks 立即导入 -> added & selected, banner gone, hash cleared
+    // Scenario A: Fresh user starts empty, opens share link with a brand-new lot -> clicks 立即导入 -> ONLY that 1 lot exists, even after reload
     {
       const p = await b.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       const errors = [];
@@ -21,17 +21,24 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
       const newLot = { name: '太古汇地下停车场', qrContent: 'https://wxydt.yidianting.xin/taikoo', provider: 'ydt', address: '天河路383号' };
       const token = core.encodeSharePayload([newLot]);
       await p.goto(`${baseUrl}#share=${token}`);
+      assert.equal(await p.locator('#emptyState').isVisible(), true);
+      assert.equal(await p.locator('#statusLeft').textContent(), '0 个停车场');
       await p.locator('#shareBanner').waitFor({ state: 'visible' });
       assert.equal(await p.locator('#shareImportBtn').isEnabled(), true);
       assert.equal(await p.locator('#shareImportBtn').textContent(), '立即导入');
       await p.click('#shareImportBtn');
       await p.locator('#shareBanner').waitFor({ state: 'hidden' });
+      assert.equal(await p.locator('#emptyState').isVisible(), false);
       const lots = await p.evaluate(() => JSON.parse(localStorage.getItem('park_h5_lots_v1')));
-      assert.ok(lots.some((l) => l.name === '太古汇地下停车场'));
+      assert.equal(lots.length, 1);
+      assert.equal(lots[0].name, '太古汇地下停车场');
       assert.equal(await p.locator('.cover-card.is-active .cover-name').textContent(), '太古汇地下停车场');
       assert.equal(await p.evaluate(() => location.hash), '');
+      await p.reload();
+      const lotsAfterReload = await p.evaluate(() => JSON.parse(localStorage.getItem('park_h5_lots_v1')));
+      assert.equal(lotsAfterReload.length, 1, 'reload must not auto-inject 4 sample lots');
       assert.deepEqual(errors, []);
-      console.log('Scenario A PASS: fresh share lot imported & selected, hash cleared');
+      console.log('Scenario A PASS: new user starts empty, imports 1 lot, reload keeps exactly 1 lot');
       await p.close();
     }
 
@@ -41,6 +48,7 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
       const updatedSeed = Object.assign({}, core.SEED_LOTS[0], { name: '公司旁边互助停车', address: '北门B2入口' });
       const token = core.encodeSharePayload([updatedSeed]);
       await p.goto(baseUrl);
+      await p.click('#seedBtn');
       await p.evaluate(() => {
         const key = 'park_h5_lots_v1';
         const lots = JSON.parse(localStorage.getItem(key));
@@ -68,7 +76,9 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
     {
       const p = await b.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       const token = core.encodeSharePayload(core.SEED_LOTS);
-      await p.goto(`${baseUrl}#share=${token}`);
+      await p.goto(baseUrl);
+      await p.click('#seedBtn');
+      await p.evaluate((t) => { location.hash = `#share=${t}`; }, token);
       await p.locator('#shareBanner').waitFor({ state: 'visible' });
       assert.equal(await p.locator('#shareImportBtn').isEnabled(), true);
       assert.equal(await p.locator('#shareImportBtn').textContent(), '知道了');
@@ -84,6 +94,7 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
     {
       const p = await b.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       await p.goto(baseUrl);
+      await p.click('#seedBtn');
       await p.evaluate(() => {
         const lots = JSON.parse(localStorage.getItem('park_h5_lots_v1')).filter((l) => l._id !== 'seed_ydt_4');
         localStorage.setItem('park_h5_lots_v1', JSON.stringify(lots));
@@ -107,6 +118,7 @@ const baseUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
     {
       const p = await b.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       await p.goto(baseUrl);
+      await p.click('#seedBtn');
       await p.click('#lotPickerBtn');
       await p.locator('#lotMenu').waitFor({ state: 'visible' });
       assert.equal(await p.locator('#lotMenu .lot-option').count(), 4);

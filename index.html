@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
   <link rel="stylesheet" href="./vendor/leaflet.css?v=1.9.4">
-  <link rel="stylesheet" href="./style.css?v=20270102d">
+  <link rel="stylesheet" href="./style.css?v=20270102e">
   <script>
     (function () {
       try {
@@ -111,9 +111,9 @@
       </div>
       <h2 class="empty-title">还没有添加停车码</h2>
       <p class="empty-desc">添加常用停车场，出车前打开官方缴费页，到闸口直接走。</p>
-      <button type="button" id="seedBtn" class="btn-primary shimmer">导入 4 个常用停车场</button>
+      <button type="button" id="emptyAlbumBtn" class="btn-primary shimmer">从相册识别并添加缴费码</button>
+      <button type="button" id="seedBtn" class="btn-ghost">导入 4 个常用示例停车场</button>
       <div class="empty-sub-hint">互助停车 · 莲花公园 · 印享星停车 · 广铁U彩</div>
-      <button type="button" id="emptyAlbumBtn" class="btn-ghost">从相册识别并添加缴费码</button>
     </section>
 
     <!-- 3D 物理弹簧封面切换 -->
@@ -385,10 +385,10 @@
 
   <script src="./vendor/jsQR.js"></script>
   <script src="./vendor/leaflet.js?v=1.9.4"></script>
-  <script src="./js/core.js?v=20270102d"></script>
-  <script src="./js/qr-batch.js?v=20270102d"></script>
-  <script src="./js/map-picker.js?v=20270102d"></script>
-  <script src="./js/app.js?v=20270102d"></script>
+  <script src="./js/core.js?v=20270102e"></script>
+  <script src="./js/qr-batch.js?v=20270102e"></script>
+  <script src="./js/map-picker.js?v=20270102e"></script>
+  <script src="./js/app.js?v=20270102e"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {

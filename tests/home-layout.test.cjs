@@ -56,12 +56,20 @@ function validate(m, context) {
 (async()=>{
   const b=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--no-sandbox']});
   try {
+    {
+      const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+      await p.goto(url);
+      assert.equal(await p.locator('#emptyState').isVisible(),true,'new user must start empty');
+      assert.equal(await p.locator('#statusLeft').textContent(),'0 个停车场');
+      assert.deepEqual(await p.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.scrollHeight]),[390,844],'empty state must not scroll');
+      await p.close();
+    }
     for(const [w,h,minQR] of [[320,568,145],[360,640,190],[375,667,205],[390,844,290],[430,932,300],[640,360,105],[844,390,185],[1024,768,230]]) {
       for(const theme of ['light','dark']) {
         const p=await b.newPage({viewport:{width:w,height:h},isMobile:w<1000,hasTouch:true,reducedMotion:'reduce'});
         const errors=[];p.on('pageerror',e=>errors.push(e.message));
         await p.addInitScript(t=>localStorage.setItem('park_h5_theme_v1',t),theme);
-        await p.goto(url);await p.locator('.cover-card.is-active').waitFor();
+        await p.goto(url);await p.click('#seedBtn');await p.locator('.cover-card.is-active').waitFor();
         const m=await measure(p),context=w+'x'+h+' '+theme;
         validate(m,context);assert.ok(m.qr.w>=minQR,context+' QR is smaller than expected '+m.qr.w);
         await p.click('#coverNext');assert.equal(await p.locator('#coverCount').textContent(),'2 / 4');
@@ -74,6 +82,7 @@ function validate(m, context) {
     for(const [w,h] of [[320,568],[640,360],[844,390]]) {
       const p=await b.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
       await p.goto(url);
+      await p.click('#seedBtn');
       await p.evaluate(()=>{
         const key='park_h5_lots_v1',lots=JSON.parse(localStorage.getItem(key));
         lots[0].name='超长停车场名称示例大厦商业中心地下停车场入口位置停车缴费处'.repeat(2);
