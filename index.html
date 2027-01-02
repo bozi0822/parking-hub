@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <title>停车码 · 提前缴费不排队</title>
   <link rel="stylesheet" href="./vendor/leaflet.css?v=1.9.4">
-  <link rel="stylesheet" href="./style.css?v=20270102e">
+  <link rel="stylesheet" href="./style.css?v=20270102f">
   <script>
     (function () {
       try {
@@ -385,15 +385,22 @@
 
   <script src="./vendor/jsQR.js"></script>
   <script src="./vendor/leaflet.js?v=1.9.4"></script>
-  <script src="./js/core.js?v=20270102e"></script>
-  <script src="./js/qr-batch.js?v=20270102e"></script>
-  <script src="./js/map-picker.js?v=20270102e"></script>
-  <script src="./js/app.js?v=20270102e"></script>
+  <script src="./js/core.js?v=20270102f"></script>
+  <script src="./js/qr-batch.js?v=20270102f"></script>
+  <script src="./js/map-picker.js?v=20270102f"></script>
+  <script src="./js/app.js?v=20270102f"></script>
   <script>
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
+    }
+    if (location.protocol === 'https:') {
+      var cf = document.createElement('script');
+      cf.defer = true;
+      cf.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+      cf.setAttribute('data-cf-beacon', '{"token":"acf8216ae3a4473c9cd17f29af638d25","spa":false}');
+      document.body.appendChild(cf);
     }
   </script>
 </body>
